@@ -58,6 +58,23 @@ Forge ChangeLog
     - @zachary-satterly.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-3749-gxg9-4qm7](https://github.com/digitalbazaar/forge/security/advisories/GHSA-3749-gxg9-4qm7)
+- **MODERATE**: X.509 name constraints bypass via directoryName string
+  types.
+  - `pki.verifyCertificateChain()` compared directoryName attribute values
+    without decoding them by their ASN.1 string type. A name in a
+    UniversalString, or a non-ASCII name in a BMPString or TeletexString,
+    never matched a constraint for the same name in a UTF8String, so it was
+    not excluded. Also, a uniformResourceIdentifier with a `\` in its
+    authority was checked against a different host than the one WHATWG URL
+    parsers read. A name-constrained CA can issue certificates for names its
+    excluded subtrees should reject, or, for URIs, outside its permitted
+    subtrees. Exploitation requires the private key of a name-constrained CA
+    that chains to a trusted root, and an application that reads the names
+    in their decoded form. This case was not covered by the fix for
+    GHSA-3cc4-3294-vgjf in 1.4.3.
+  - Reported by @AmirWilayah.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-fx9c-v7fv-x2gr](https://github.com/digitalbazaar/forge/security/advisories/GHSA-fx9c-v7fv-x2gr)
 
 ### Fixed
 - [x509] Reject certificates with more than one instance of an extension in
@@ -73,6 +90,15 @@ Forge ChangeLog
   self-issued but is not the anchor itself.
 - [x509] Check the names in deprecated `2.5.29.7` subjectAltName extensions
   against name constraints in `pki.verifyCertificateChain()`.
+- [x509] Decode directoryName attribute values by their string type before
+  checking them against name constraints in `pki.verifyCertificateChain()`,
+  and check commonName values of any string type as host names. Names that
+  can't be decoded, and URIs whose authority has a `\`, a space, control or
+  non-ASCII characters, or whose host has a `%`, are treated as names that
+  can't be checked.
+  - **NOTE**: When a chain has name constraints of the same type, such
+    certificates now fail verification as unsupported, as they do in
+    OpenSSL for undecodable names.
 
 ## 1.4.4 - 2026-11-22
 
