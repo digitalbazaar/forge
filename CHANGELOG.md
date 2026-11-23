@@ -22,6 +22,24 @@ Forge ChangeLog
     - @samsonmaximus.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-4f2g-8g52-xpr2](https://github.com/digitalbazaar/forge/security/advisories/GHSA-4f2g-8g52-xpr2)
+- **HIGH**: X.509 name constraints of a trust anchor are not applied when the
+  chain ends in a self-issued certificate.
+  - `pki.verifyCertificateChain()` applies the nameConstraints of the trust
+    anchor that issued the last certificate in the chain only if that
+    certificate is not self-issued. A chain that ends in a certificate with
+    the anchor's name, signed by the anchor, is verified without the
+    anchor's constraints, so a name-constrained trust anchor can be used to
+    issue certificates for names outside its permitted subtrees, or inside
+    its excluded subtrees. Exploitation requires the private key of a
+    name-constrained certificate in the CA store. This case was not covered
+    by the fix for GHSA-3cc4-3294-vgjf in 1.4.3.
+  - Reported by:
+    - Bhabani Sankar Das (@007bsd).
+    - @patchmyday.
+    - Chris Purcell (@L3DigitalNet).
+    - @jusso-dev.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-m29p-c7xq-xwj3](https://github.com/digitalbazaar/forge/security/advisories/GHSA-m29p-c7xq-xwj3)
 
 ### Fixed
 - [x509] Reject certificates with more than one instance of an extension in
@@ -32,6 +50,9 @@ Forge ChangeLog
     a duplicate extension." or "Certificate has an unsupported critical
     extension.". Go's crypto/x509 also rejects any duplicate extension, and
     OpenSSL rejects duplicates of the extensions it processes.
+- [x509] Apply the nameConstraints of the trust anchor in
+  `pki.verifyCertificateChain()` when the last certificate in the chain is
+  self-issued but is not the anchor itself.
 
 ## 1.4.4 - 2026-11-22
 
