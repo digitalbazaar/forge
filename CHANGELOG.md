@@ -91,6 +91,21 @@ Forge ChangeLog
   - Reported by Raiders (@Raiders0786).
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-x728-49rf-gm68](https://github.com/digitalbazaar/forge/security/advisories/GHSA-x728-49rf-gm68)
+- **MODERATE**: TLS client crash on a TLS 1.1 record shorter than the
+  explicit IV.
+  - A TLS client that negotiated TLS 1.1 throws an uncaught `Error` from
+    `process()` when it receives an encrypted record shorter than 16 bytes,
+    before the record's MAC is checked. A malicious server, or an on-path
+    attacker who injects a 5-byte record into an established connection,
+    can terminate a Node.js process that passes socket data to `process()`
+    without catching exceptions, including through `forge.tls.wrapSocket`.
+    Servers, and TLS 1.0 connections, are not affected.
+  - Reported by:
+    - Bhabani Sankar Das (@007bsd).
+    - @superbot-helper.
+    - @str1ng0.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-mvv2-m5qf-cfcc](https://github.com/digitalbazaar/forge/security/advisories/GHSA-mvv2-m5qf-cfcc)
 
 ### Fixed
 - [x509] Reject certificates with more than one instance of an extension in
@@ -124,6 +139,8 @@ Forge ChangeLog
     `additionalData` still means none. Data encrypted with such an IV was
     encrypted with an empty IV and can no longer be decrypted (Node.js and
     Web Crypto also reject an empty GCM IV).
+- [tls] Fail TLS 1.1 AES-CBC records shorter than the explicit IV with a
+  `bad_record_mac` alert instead of throwing an uncaught `Error`.
 
 ## 1.4.4 - 2026-11-22
 
