@@ -2378,6 +2378,88 @@ var UTIL = require('../../lib/util');
       }).message, 'Certificate subject name is excluded by a name constraint.');
     });
 
+    it('should compare directoryNames of different string types', function() {
+      // see GHSA-fx9c-v7fv-x2gr
+      // UniversalString (UCS-4) bytes of a string of BMP characters
+      function ucs4(str) {
+        var rval = '';
+        for(var i = 0; i < str.length; ++i) {
+          var c = str.charCodeAt(i);
+          rval += '\x00\x00' + String.fromCharCode(c >> 8, c & 0xff);
+        }
+        return rval;
+      }
+      function org(value, type) {
+        return [{name: 'organizationName', value: value, valueTagClass: type},
+          {name: 'commonName', value: 'leaf'}];
+      }
+      function excluded(value) {
+        return [nameConstraints([], [[4, [{
+          name: 'organizationName', value: value, valueTagClass: ASN1.Type.UTF8
+        }]]])];
+      }
+      var isExcluded = /excluded by a name constraint/;
+      ASSERT.ok(isExcluded.test(getError(function() {
+        verifyLeaf(excluded('Evil'), org(ucs4('Evil'), 28), []);
+      }).message));
+      ASSERT.ok(isExcluded.test(getError(function() {
+        verifyLeaf(excluded('\u00c9vil'), org('\u00c9vil', ASN1.Type.BMPSTRING),
+          []);
+      }).message));
+      // TeletexString, read as Latin-1
+      ASSERT.ok(isExcluded.test(getError(function() {
+        verifyLeaf(excluded('\u00c9vil'), org('\xc9vil', 20), []);
+      }).message));
+      ASSERT.ok(isExcluded.test(getError(function() {
+        verifyLeaf(excluded('\u00c9vil'), org('\u00c9vil', ASN1.Type.UTF8),
+          []);
+      }).message));
+      // values that can't be decoded fail closed
+      ASSERT.equal(getError(function() {
+        verifyLeaf(excluded('Evil'), org('\x00\x00\x00Evil', 28), []);
+      }).error, PKI.certificateError.unsupported_certificate);
+      ASSERT.equal(verifyLeaf([nameConstraints([], [[2, 'evil.com']])],
+        org('\x00\x00\x00Evil', 28), []), true);
+      // a host name common name in a UniversalString
+      ASSERT.equal(getError(function() {
+        verifyLeaf([nameConstraints([[2, '.example.com']])],
+          [{name: 'commonName', value: ucs4('evil.com'), valueTagClass: 28}],
+          []);
+      }).nameValue, 'evil.com');
+      // permitted names in other string types
+      var permitted = [nameConstraints([[4, [{name: 'organizationName',
+        value: 'Caf\u00e9', valueTagClass: ASN1.Type.UTF8}]]])];
+      ASSERT.equal(verifyLeaf(permitted, org(ucs4('Caf\u00e9'), 28), []), true);
+      ASSERT.equal(verifyLeaf(permitted,
+        org('Caf\u00e9', ASN1.Type.BMPSTRING), []), true);
+      ASSERT.equal(verifyLeaf(permitted,
+        org('CAF\u00e9', ASN1.Type.UTF8), []), true);
+    });
+
+    it('should fail closed on URIs that URL parsers read differently',
+      function() {
+        // see GHSA-fx9c-v7fv-x2gr
+        function uri(value) {
+          return [san([{type: 6, value: value}])];
+        }
+        var permitted = [nameConstraints([[6, 'good.com']])];
+        var excluded = [nameConstraints([], [[6, 'evil.com']])];
+        var values = ['http://evil.com\\@good.com/', 'http://ev%69l.com/',
+          'http://ev\til.com/', 'http://evil.com\\'];
+        for(var i = 0; i < values.length; ++i) {
+          ASSERT.equal(getError(function() {
+            verifyLeaf(excluded, dn('leaf'), uri(values[i]));
+          }).error, PKI.certificateError.unsupported_certificate);
+        }
+        ASSERT.equal(getError(function() {
+          verifyLeaf(permitted, dn('leaf'), uri(values[0]));
+        }).error, PKI.certificateError.unsupported_certificate);
+        ASSERT.equal(
+          verifyLeaf(permitted, dn('leaf'), uri('http://good.com/')), true);
+        ASSERT.equal(verifyLeaf(permitted, dn('leaf'),
+          uri('https://us%40er@GOOD.com:8443/a\\b')), true);
+      });
+
     it('should check rfc822Name subtrees for a host', function() {
       ASSERT.equal(verifyLeaf([nameConstraints([[1, '@example.com']])],
         dn('leaf'), [san([{type: 1, value: 'u@example.com'}])]), true);
