@@ -309,6 +309,70 @@ require('../../lib/util');
       });
     });
 
+    // see GHSA-mvv2-m5qf-cfcc and PoC in /tests/pocs/
+    describe('AES-CBC record decryption', function() {
+      function createMode() {
+        return {
+          sequenceNumber: [0, 0],
+          macKey: forge.util.createBuffer().fillWithByte(0x6d, 20).getBytes(),
+          updateSequenceNumber: function() {
+            ++this.sequenceNumber[1];
+          }
+        };
+      }
+
+      function createState(entity) {
+        var key = forge.util.createBuffer().fillWithByte(0x6b, 16).getBytes();
+        var state = {read: createMode(), write: createMode()};
+        var suite = forge.tls.CipherSuites.TLS_RSA_WITH_AES_128_CBC_SHA;
+        suite.initConnectionState(state, {entity: entity}, {
+          mac_length: 20,
+          keys: {
+            client_write_key: key,
+            server_write_key: key,
+            client_write_IV: key,
+            server_write_IV: key
+          }
+        });
+        return state;
+      }
+
+      function createRecord(minor, fragment) {
+        return {
+          type: forge.tls.ContentType.application_data,
+          version: {major: 3, minor: minor},
+          length: fragment.length,
+          fragment: forge.util.createBuffer(fragment)
+        };
+      }
+
+      [forge.tls.Versions.TLS_1_0, forge.tls.Versions.TLS_1_1].forEach(
+        function(version) {
+          var name = 'TLS 1.' + (version.minor - 1);
+
+          it('should decrypt a ' + name + ' record', function() {
+            var server = createState(forge.tls.ConnectionEnd.server);
+            var client = createState(forge.tls.ConnectionEnd.client);
+            var record = createRecord(version.minor, 'hello');
+            ASSERT.equal(
+              server.write.cipherFunction(record, server.write), true);
+            ASSERT.equal(
+              client.read.cipherFunction(record, client.read), true);
+            ASSERT.equal(record.fragment.bytes(), 'hello');
+          });
+
+          it('should fail on short ' + name + ' records', function() {
+            [0, 1, 15, 16, 17, 31].forEach(function(length) {
+              var client = createState(forge.tls.ConnectionEnd.client);
+              var record = createRecord(version.minor,
+                forge.util.createBuffer().fillWithByte(0, length).getBytes());
+              ASSERT.equal(
+                client.read.cipherFunction(record, client.read), false);
+            });
+          });
+        });
+    });
+
     // see GHSA-8hrf-8g6f-7xwp
     describe('fragmented handshake messages', function() {
       // TLS 1.0 record
