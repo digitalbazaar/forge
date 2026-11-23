@@ -1432,6 +1432,94 @@ var UTIL = require('../../lib/util');
       });
     })();
 
+    // AES-128-GCM IV and additional data types
+    // see GHSA-x728-49rf-gm68 and PoC in /tests/pocs/
+    (function() {
+      // GCM spec test case 4
+      var key = UTIL.hexToBytes('feffe9928665731c6d6a8f9467308308');
+      var iv = UTIL.hexToBytes('cafebabefacedbaddecaf888');
+      var adata = UTIL.hexToBytes(
+        'feedfacedeadbeeffeedfacedeadbeef' +
+        'abaddad2');
+      var input = UTIL.hexToBytes(
+        'd9313225f88406e5a55909c5aff5269a' +
+        '86a7a9531534f7da2e4c303d8a318a72' +
+        '1c3c0c95956809532fcf0e2449a6b525' +
+        'b16aedf5aa0de657ba637b39');
+      var tag = '5bc94fbc3221a5db94fae95ae7121a47';
+
+      function toUint8Array(bytes) {
+        var arr = new Uint8Array(bytes.length);
+        for(var i = 0; i < bytes.length; ++i) {
+          arr[i] = bytes.charCodeAt(i);
+        }
+        return arr;
+      }
+
+      function encrypt(options) {
+        var cipher = CIPHER.createCipher('AES-GCM', key);
+        cipher.start(options);
+        cipher.update(UTIL.createBuffer(input));
+        cipher.finish();
+        return cipher.mode.tag.toHex();
+      }
+
+      it('should reject an empty or unsupported aes-gcm iv', function() {
+        // an empty IV makes the tag of an empty message the hash subkey;
+        // other types were read as an empty IV
+        var values = [
+          '', undefined, null, 0, 12, {}, [],
+          [0xca, 0xfe, 0xba, 0xbe, 0xfa, 0xce, 0xdb, 0xad, 0xde, 0xca, 0xf8,
+            0x88],
+          [0xcafebabe, 0xfacedbad, 0xdecaf888],
+          new Uint8Array(0), UTIL.createBuffer()
+        ];
+        for(var i = 0; i < values.length; ++i) {
+          var cipher = CIPHER.createCipher('AES-GCM', key);
+          ASSERT.throws(function() {
+            cipher.start({iv: values[i]});
+          }, /Invalid IV parameter/, 'iv: ' + i);
+
+          var decipher = CIPHER.createDecipher('AES-GCM', key);
+          ASSERT.throws(function() {
+            decipher.start({iv: values[i], tag: UTIL.hexToBytes(tag)});
+          }, /Invalid IV parameter/, 'iv: ' + i);
+        }
+        cipher = CIPHER.createCipher('AES-GCM', key);
+        ASSERT.throws(function() {
+          cipher.start({});
+        }, /Invalid IV parameter/);
+      });
+
+      it('should accept an aes-gcm iv as a typed array or buffer', function() {
+        var arr = toUint8Array(iv);
+        ASSERT.equal(encrypt({iv: iv, additionalData: adata}), tag);
+        ASSERT.equal(encrypt({iv: arr, additionalData: adata}), tag);
+        ASSERT.equal(encrypt({iv: arr.buffer, additionalData: adata}), tag);
+        ASSERT.equal(
+          encrypt({iv: UTIL.createBuffer(iv), additionalData: adata}), tag);
+        ASSERT.equal(
+          encrypt({iv: iv, additionalData: toUint8Array(adata)}), tag);
+      });
+
+      it('should reject unsupported aes-gcm additional data', function() {
+        var values = [
+          [0xfe, 0xed, 0xfa, 0xce], 5, {}
+        ];
+        for(var i = 0; i < values.length; ++i) {
+          var cipher = CIPHER.createCipher('AES-GCM', key);
+          ASSERT.throws(function() {
+            cipher.start({iv: iv, additionalData: values[i]});
+          }, /Invalid additional data parameter/, 'additionalData: ' + i);
+        }
+        // no additional data
+        var none = encrypt({iv: iv});
+        ASSERT.equal(encrypt({iv: iv, additionalData: undefined}), none);
+        ASSERT.equal(encrypt({iv: iv, additionalData: null}), none);
+        ASSERT.equal(encrypt({iv: iv, additionalData: ''}), none);
+      });
+    })();
+
     // AES-192-GCM
     (function() {
       var keys = [

@@ -75,6 +75,22 @@ Forge ChangeLog
   - Reported by @AmirWilayah.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-fx9c-v7fv-x2gr](https://github.com/digitalbazaar/forge/security/advisories/GHSA-fx9c-v7fv-x2gr)
+- **MODERATE**: AES-GCM accepts an empty IV and IVs of unsupported types.
+  - GCM mode checks only that an `iv` option is present. An empty IV is
+    accepted, and so are values that `forge.util.createBuffer()` does not
+    support, such as arrays of bytes, numbers, `undefined` or plain objects,
+    which are read as an empty IV. With an empty IV, the tag of an empty
+    message is the GHASH key, and with it an attacker can forge a message
+    for any IV under the same key for which it has seen one message and its
+    tag. Every message encrypted with an empty IV also uses the same
+    keystream. Additional data of an unsupported type is read as empty,
+    so it is not authenticated. This requires the application to pass such
+    an IV or additional data when encrypting. IVs given as binary-encoded
+    strings, byte buffers, ArrayBuffers or typed arrays (including Node.js
+    Buffers) of one or more bytes are not affected.
+  - Reported by Raiders (@Raiders0786).
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-x728-49rf-gm68](https://github.com/digitalbazaar/forge/security/advisories/GHSA-x728-49rf-gm68)
 
 ### Fixed
 - [x509] Reject certificates with more than one instance of an extension in
@@ -99,6 +115,15 @@ Forge ChangeLog
   - **NOTE**: When a chain has name constraints of the same type, such
     certificates now fail verification as unsupported, as they do in
     OpenSSL for undecodable names.
+- [cipher] Require a non-empty GCM IV, and require the GCM IV and additional
+  data to be a binary-encoded string, a byte buffer, an ArrayBuffer or a
+  typed array.
+  - **NOTE**: An empty IV, an array of bytes or any other type now throws
+    "Invalid IV parameter.", and additional data of another type throws
+    "Invalid additional data parameter.". A `null` or `undefined`
+    `additionalData` still means none. Data encrypted with such an IV was
+    encrypted with an empty IV and can no longer be decrypted (Node.js and
+    Web Crypto also reject an empty GCM IV).
 
 ## 1.4.4 - 2026-11-22
 
