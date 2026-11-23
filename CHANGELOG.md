@@ -135,6 +135,20 @@ Forge ChangeLog
   - Reported by @AmirWilayah.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-c2f4-jhh5-6jxf](https://github.com/digitalbazaar/forge/security/advisories/GHSA-c2f4-jhh5-6jxf)
+- **LOW**: Incomplete PKCS#7 padding validation in RC2 decryption.
+  - RC2 decryption (`forge.rc2`) has its own padding code, which the fix for
+    GHSA-2vgq-wchc-25w7 in 1.4.1 did not change. It only checked that the
+    padding count was not larger than the output, so mismatched padding
+    bytes, a zero count and counts larger than a block were accepted, and up
+    to 255 bytes of plaintext could be removed. This affects encrypted
+    private keys (PKCS#8 `pbewithSHAAnd40BitRC2-CBC`, and legacy PEM keys
+    with `DEK-Info: RC2-*-CBC`) and PKCS#12 files that use RC2. CBC without
+    a MAC never provides integrity, and this fix doesn't change that.
+  - Reported by:
+    - BlockCraft (@block-crafts).
+    - @nicholaswilliamsons09.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-2j99-9xr9-8qvj](https://github.com/digitalbazaar/forge/security/advisories/GHSA-2j99-9xr9-8qvj)
 
 ### Fixed
 - [x509] Reject certificates with more than one instance of an extension in
@@ -183,6 +197,13 @@ Forge ChangeLog
     `toString` or `constructor` are now serialized as plain values, and are
     no longer combined with the inherited value or renamed through the
     dictionary's inherited properties.
+- [rc2] Require valid PKCS#7 padding when decrypting: a count from 1 to the
+  block size, and every padding byte equal to the count, as in CBC and ECB
+  mode since 1.4.1.
+  - **NOTE**: Data with other padding, such as ANSI X.923 or ISO 10126
+    padding, used to decrypt because only the last byte was checked, and now
+    fails. To decrypt it, pass a padding function to `finish()` and remove
+    the padding in your code.
 
 ## 1.4.4 - 2026-11-22
 

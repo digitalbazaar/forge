@@ -85,6 +85,72 @@ var UTIL = require('../../lib/util');
       ASSERT.equal(cipher.output, 'revolution');
     });
 
+    describe('PKCS#7 padding checks', function() {
+      // see GHSA-2j99-9xr9-8qvj and PoC in /tests/pocs/
+      var key = UTIL.hexToBytes('00112233445566778899aabbccddeeff');
+      var iv = UTIL.hexToBytes('a1a2a3a4a5a6a7a8');
+      var msg = 'ABCDEFGHIJKLMNOP';
+
+      // encrypts bytes as given, without adding padding
+      function _encryptRaw(iv, bytes) {
+        var cipher = RC2.createEncryptionCipher(key, 128);
+        cipher.start(iv);
+        cipher.update(UTIL.createBuffer(bytes));
+        cipher.finish(function() {
+          return true;
+        });
+        return cipher.output.getBytes();
+      }
+
+      function _decrypt(iv, ct) {
+        var cipher = RC2.createDecryptionCipher(key, 128);
+        cipher.start(iv);
+        cipher.update(UTIL.createBuffer(ct));
+        return cipher.finish() ? cipher.output.getBytes() : false;
+      }
+
+      [['cbc', iv], ['ecb', null]].forEach(function(mode) {
+        var iv = mode[1];
+
+        it('should decrypt valid PKCS#7 padding (' + mode[0] + ')',
+          function() {
+            ASSERT.equal(_decrypt(iv, _encryptRaw(iv,
+              msg + UTIL.fillString('\x08', 8))), msg);
+            ASSERT.equal(_decrypt(iv, _encryptRaw(iv,
+              msg + 'abcde\x03\x03\x03')), msg + 'abcde');
+            ASSERT.equal(_decrypt(iv, _encryptRaw(iv,
+              msg + 'abcdefg\x01')), msg + 'abcdefg');
+          });
+
+        var invalid = {
+          'zero padding': '\x01\x02\x03\x04\x05\x06\x07\x00',
+          'mismatched padding bytes': '\x00\x00\x00\x00\x00\x00\x00\x03',
+          'one mismatched padding byte': 'abcd\x04\x05\x04\x04',
+          'padding longer than 1 block': UTIL.fillString('\x10', 8),
+          'padding as long as the message': UTIL.fillString('\x18', 8)
+        };
+        Object.keys(invalid).forEach(function(name) {
+          it('should reject ' + name + ' (' + mode[0] + ')', function() {
+            ASSERT.strictEqual(
+              _decrypt(iv, _encryptRaw(iv, msg + invalid[name])), false);
+          });
+        });
+      });
+
+      it('should still use a custom padding function', function() {
+        var ct = _encryptRaw(iv, msg + 'xyz\x00\x00\x00\x00\x05');
+        var cipher = RC2.createDecryptionCipher(key, 128);
+        cipher.start(iv);
+        cipher.update(UTIL.createBuffer(ct));
+        // ANSI X.923: zero bytes, then the count
+        ASSERT.equal(cipher.finish(function(blockSize, buffer) {
+          buffer.truncate(buffer.at(buffer.length() - 1));
+          return true;
+        }), true);
+        ASSERT.equal(cipher.output.getBytes(), msg + 'xyz');
+      });
+    });
+
     // RFC 2268 section 5 test vectors; effective key sizes that are not a
     // multiple of 8 failed before 1.4.4 (see #1120). Only the first output
     // block is compared, since forge appends a PKCS#7 padding block.
