@@ -106,6 +106,22 @@ Forge ChangeLog
     - @str1ng0.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-mvv2-m5qf-cfcc](https://github.com/digitalbazaar/forge/security/advisories/GHSA-mvv2-m5qf-cfcc)
+- **MODERATE**: TLS crash on resuming a session whose handshake did not
+  complete.
+  - A TLS connection with a `sessionCache` saves its session to the cache
+    when it is closed, even if the handshake did not complete. Resuming such
+    a session makes `process()` throw an uncaught `TypeError`. A client can
+    crash a server by sending a ClientHello and a `close_notify` alert,
+    followed by another ClientHello on the same or, with a shared cache, a
+    new connection. A malicious server, or an on-path attacker, can make a
+    client's next `handshake()` throw the same way. This terminates a
+    Node.js process that doesn't catch these exceptions. Connections
+    without a `sessionCache` are not affected.
+  - Reported by:
+    - @iamatownboy.
+    - Bhabani Sankar Das (@007bsd).
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-7748-3pxh-4r6r](https://github.com/digitalbazaar/forge/security/advisories/GHSA-7748-3pxh-4r6r)
 
 ### Fixed
 - [x509] Reject certificates with more than one instance of an extension in
@@ -141,6 +157,8 @@ Forge ChangeLog
     Web Crypto also reject an empty GCM IV).
 - [tls] Fail TLS 1.1 AES-CBC records shorter than the explicit IV with a
   `bad_record_mac` alert instead of throwing an uncaught `Error`.
+- [tls] Only save a session to the session cache when its handshake
+  completed.
 
 ## 1.4.4 - 2026-11-22
 
