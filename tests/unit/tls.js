@@ -848,5 +848,140 @@ require('../../lib/util');
         ASSERT.ok(/ServerHello/.test(log.errors[0]), log.errors[0]);
       });
     });
+
+    describe('session cache', function() {
+      // see GHSA-7748-3pxh-4r6r and PoC in /tests/pocs/
+      // warning close_notify alert
+      var CLOSE_NOTIFY = forge.util.hexToBytes('15030100020100');
+
+      var keys = forge.pki.rsa.generateKeyPair(512);
+      var cert = forge.pki.createCertificate();
+      cert.publicKey = keys.publicKey;
+      cert.serialNumber = '01';
+      cert.validity.notBefore = new Date();
+      cert.validity.notAfter = new Date();
+      cert.validity.notAfter.setFullYear(
+        cert.validity.notBefore.getFullYear() + 1);
+      cert.setSubject([{name: 'commonName', value: 'server'}]);
+      cert.setIssuer([{name: 'commonName', value: 'server'}]);
+      cert.sign(keys.privateKey);
+      var serverCert = forge.pki.certificateToPem(cert);
+      var serverKey = forge.pki.privateKeyToPem(keys.privateKey);
+
+      function createClient(cache, log, send) {
+        return forge.tls.createConnection({
+          server: false,
+          sessionCache: cache,
+          verify: function() {
+            return true;
+          },
+          connected: function() {
+            log.connected++;
+          },
+          tlsDataReady: function(c) {
+            send(c.tlsData.getBytes());
+          },
+          dataReady: function(c) {
+            c.data.getBytes();
+          },
+          closed: function() {},
+          error: function(c, error) {
+            log.errors.push(error.message);
+          }
+        });
+      }
+
+      function createServer(cache, log, send) {
+        return forge.tls.createConnection({
+          server: true,
+          sessionCache: cache,
+          getCertificate: function() {
+            return serverCert;
+          },
+          getPrivateKey: function() {
+            return serverKey;
+          },
+          connected: function() {},
+          tlsDataReady: function(c) {
+            send(c.tlsData.getBytes());
+          },
+          dataReady: function(c) {
+            c.data.getBytes();
+          },
+          closed: function() {},
+          error: function(c, error) {
+            log.errors.push(error.message);
+          }
+        });
+      }
+
+      // a ClientHello with an empty session ID
+      var clientHello;
+      createClient(null, {connected: 0, errors: []}, function(bytes) {
+        clientHello = bytes;
+      }).handshake();
+
+      it('should resume a session after a completed handshake', function() {
+        var log = {connected: 0, errors: [], resuming: []};
+        var clientCache = forge.tls.createSessionCache();
+        var serverCache = forge.tls.createSessionCache();
+        for(var i = 0; i < 2; ++i) {
+          var end = {};
+          end.client = createClient(clientCache, log, function(bytes) {
+            end.server.process(bytes);
+          });
+          end.server = createServer(serverCache, log, function(bytes) {
+            end.client.process(bytes);
+          });
+          end.client.handshake();
+          log.resuming.push(end.client.session.resuming);
+          end.client.close();
+          end.server.close();
+        }
+        ASSERT.deepEqual(log.errors, []);
+        ASSERT.equal(log.connected, 2);
+        ASSERT.deepEqual(log.resuming, [false, true]);
+      });
+
+      it('should not cache a server session closed during the handshake',
+        function() {
+          var log = {errors: []};
+          var cache = forge.tls.createSessionCache();
+          var server = createServer(cache, log, function() {});
+          server.process(clientHello);
+          server.process(CLOSE_NOTIFY);
+          ASSERT.equal(cache.order.length, 0);
+          server = createServer(cache, log, function() {});
+          server.process(clientHello);
+          server.close();
+          ASSERT.equal(cache.order.length, 0);
+          // a new ClientHello starts a full handshake
+          createServer(cache, log, function() {}).process(clientHello);
+          ASSERT.deepEqual(log.errors, []);
+        });
+
+      it('should start a new handshake after close_notify on a server',
+        function() {
+          var log = {errors: []};
+          var server = createServer({}, log, function() {});
+          server.process(clientHello);
+          server.process(CLOSE_NOTIFY);
+          server.process(clientHello);
+          ASSERT.deepEqual(log.errors, []);
+          ASSERT.equal(server.session.resuming, false);
+        });
+
+      it('should not cache a client session closed during the handshake',
+        function() {
+          var log = {connected: 0, errors: []};
+          var cache = forge.tls.createSessionCache();
+          var client = createClient(cache, log, function() {});
+          client.handshake();
+          client.process(CLOSE_NOTIFY);
+          ASSERT.equal(cache.order.length, 0);
+          client.handshake();
+          ASSERT.deepEqual(log.errors, []);
+        });
+    });
   });
 })();
