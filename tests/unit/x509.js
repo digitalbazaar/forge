@@ -2418,6 +2418,41 @@ var UTIL = require('../../lib/util');
       }).nameValue, 'evil.com');
     });
 
+    it('should check names in the deprecated subjectAltName extension',
+      function() {
+        // see GHSA-3749-gxg9-4qm7 and PoC in /tests/pocs/
+        function oldSan(altNames) {
+          return {id: '2.5.29.7', altNames: altNames};
+        }
+        var permitted = [nameConstraints([[2, '.example.com']])];
+        // 2.5.29.7 before 2.5.29.17: getExtension() returns evil.com
+        var leaf = issue({subject: dn('leaf'), issuer: dn('CA'),
+          extensions: [oldSan([{type: 2, value: 'evil.com'}]),
+            san([{type: 2, value: 'www.example.com'}])]});
+        ASSERT.equal(
+          leaf.getExtension('subjectAltName').altNames[0].value, 'evil.com');
+        ASSERT.equal(getError(function() {
+          verifyLeaf(permitted, dn('leaf'), leaf.extensions);
+        }).nameValue, 'evil.com');
+        // only 2.5.29.7, with a host name common name
+        ASSERT.equal(getError(function() {
+          verifyLeaf(permitted, dn('www.example.com'),
+            [oldSan([{type: 2, value: 'evil.com'}])]);
+        }).nameValue, 'evil.com');
+        // excluded name only in 2.5.29.7
+        ASSERT.equal(getError(function() {
+          verifyLeaf([nameConstraints([], [[2, 'evil.com']])], dn('leaf'),
+            [oldSan([{type: 2, value: 'evil.com'}])]);
+        }).nameValue, 'evil.com');
+        // a dNSName in 2.5.29.7 doesn't stop the common name check
+        ASSERT.equal(getError(function() {
+          verifyLeaf(permitted, dn('evil.com'),
+            [oldSan([{type: 2, value: 'www.example.com'}])]);
+        }).nameValue, 'evil.com');
+        ASSERT.equal(verifyLeaf(permitted, dn('leaf'),
+          [oldSan([{type: 2, value: 'www.example.com'}])]), true);
+      });
+
     it('should parse an invalid nameConstraints extension', function() {
       var ext = {id: '2.5.29.30', value: ASN1.create(
         ASN1.Class.UNIVERSAL, ASN1.Type.OCTETSTRING, false, 'junk')};
