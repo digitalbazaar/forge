@@ -2267,6 +2267,38 @@ var UTIL = require('../../lib/util');
       }).nameValue, 'evil.com');
     });
 
+    it('should apply constraints of a trust anchor to self-issued certificates',
+      function() {
+        // see GHSA-m29p-c7xq-xwj3 and PoC in /tests/pocs/
+        var anchorDn = dn('Anchor');
+        // the anchor's own name is outside its constraints
+        var anchor = issue({
+          subject: anchorDn, issuer: anchorDn, ca: true,
+          extensions: [nameConstraints([[2, '.example.com']]),
+            san([{type: 2, value: 'anchor.test'}])]
+        });
+        var store = PKI.createCaStore([anchor]);
+        // self-issued CA certificate signed by the anchor (key rollover)
+        var rollover = issue({subject: anchorDn, issuer: anchorDn, ca: true});
+        var good = issue({subject: dn('leaf'), issuer: anchorDn,
+          extensions: [san([{type: 2, value: 'www.example.com'}])]});
+        var bad = issue({subject: dn('leaf'), issuer: anchorDn,
+          extensions: [san([{type: 2, value: 'evil.com'}])]});
+        ASSERT.equal(PKI.verifyCertificateChain(store, [good, rollover]), true);
+        ASSERT.equal(getError(function() {
+          PKI.verifyCertificateChain(store, [bad, rollover]);
+        }).nameValue, 'evil.com');
+        // final certificate with the anchor's name
+        var badSelfIssued = issue({subject: anchorDn, issuer: anchorDn,
+          extensions: [san([{type: 2, value: 'evil.com'}])]});
+        ASSERT.equal(getError(function() {
+          PKI.verifyCertificateChain(store, [badSelfIssued]);
+        }).nameValue, 'evil.com');
+        // the anchor itself is not checked against its own constraints
+        ASSERT.equal(PKI.verifyCertificateChain(store, [anchor]), true);
+        ASSERT.equal(PKI.verifyCertificateChain(store, [good, anchor]), true);
+      });
+
     it('should enforce in-memory certificate extensions', function() {
       var ca = issue({
         subject: dn('CA'), issuer: rootDn, ca: true, raw: true,
