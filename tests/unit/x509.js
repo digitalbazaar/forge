@@ -1843,6 +1843,71 @@ var UTIL = require('../../lib/util');
       // no pathLenConstraint and no keyUsage on any CA
       ASSERT.equal(verifyPathLenChain([{}, {}, {}]), true);
     });
+
+    it('should reject certificates with duplicate extensions', function() {
+      // see GHSA-4f2g-8g52-xpr2 and PoC in /tests/pocs/
+      function checkError(regex, error) {
+        return function(err) {
+          return regex.test(err.message) && err.error === error;
+        };
+      }
+      var isDuplicate = checkError(/duplicate extension/,
+        'forge.pki.BadCertificate');
+
+      // root <- CA with a requested {cA TRUE} copied before the issuer's
+      // {cA TRUE, pathLenConstraint 0} <- CA <- leaf
+      ASSERT.throws(function() {
+        verifyBasicConstraintsChain([[
+          {id: '2.5.29.19', cA: true},
+          {id: '2.5.29.19', cA: true, pathLenConstraint: 0},
+          {name: 'keyUsage', keyCertSign: true}
+        ], [
+          {id: '2.5.29.19', cA: true},
+          {name: 'keyUsage', keyCertSign: true}
+        ]]);
+      }, isDuplicate);
+
+      // root <- non-CA with requested {cA TRUE} and keyCertSign copied
+      // before the issuer's {cA FALSE} and digitalSignature <- leaf
+      ASSERT.throws(function() {
+        verifyBasicConstraintsChain([[
+          {id: '2.5.29.19', cA: true},
+          {name: 'keyUsage', keyCertSign: true},
+          {id: '2.5.29.19', cA: false},
+          {name: 'keyUsage', digitalSignature: true}
+        ]]);
+      }, isDuplicate);
+
+      // root <- CA <- leaf with two subjectAltName extensions
+      ASSERT.throws(function() {
+        verifyBasicConstraintsChain([[
+          {name: 'basicConstraints', cA: true},
+          {name: 'keyUsage', keyCertSign: true}
+        ]], [
+          {name: 'subjectAltName', altNames: [{type: 2, value: 'a.com'}]},
+          {name: 'subjectAltName', altNames: [{type: 2, value: 'b.com'}]}
+        ]);
+      }, isDuplicate);
+
+      // a critical deprecated basicConstraints OID is not supported
+      ASSERT.throws(function() {
+        verifyBasicConstraintsChain([[
+          {id: '2.5.29.10', cA: true, critical: true},
+          {id: '2.5.29.19', cA: true},
+          {name: 'keyUsage', keyCertSign: true}
+        ]]);
+      }, checkError(/unsupported critical extension/,
+        'forge.pki.UnsupportedCertificate'));
+
+      // one of each, including a non-critical deprecated OID, is fine
+      ASSERT.equal(verifyBasicConstraintsChain([[
+        {id: '2.5.29.10', cA: false},
+        {id: '2.5.29.19', cA: true, critical: true},
+        {name: 'keyUsage', keyCertSign: true}
+      ]], [
+        {name: 'subjectAltName', altNames: [{type: 2, value: 'a.com'}]}
+      ]), true);
+    });
   });
 
   describe('nameConstraints', function() {
@@ -2885,7 +2950,7 @@ var UTIL = require('../../lib/util');
   // creates a root CA, one certificate per given extensions list (each
   // issued by the previous one, the first by the root) and a leaf issued by
   // the last one, then verifies the chain
-  function verifyBasicConstraintsChain(extensionsList) {
+  function verifyBasicConstraintsChain(extensionsList, leafExtensions) {
     var keys = {
       privateKey: PKI.privateKeyFromPem(_pem.privateKey),
       publicKey: PKI.publicKeyFromPem(_pem.publicKey)
@@ -2917,7 +2982,8 @@ var UTIL = require('../../lib/util');
       chain.unshift(issue(subject, issuer, i + 2, extensionsList[i]));
       issuer = subject;
     }
-    chain.unshift(issue('leaf', issuer, extensionsList.length + 2, []));
+    chain.unshift(issue('leaf', issuer, extensionsList.length + 2,
+      leafExtensions || []));
 
     return PKI.verifyCertificateChain(PKI.createCaStore([rootCert]), chain);
   }
