@@ -149,6 +149,20 @@ Forge ChangeLog
     - @nicholaswilliamsons09.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-2j99-9xr9-8qvj](https://github.com/digitalbazaar/forge/security/advisories/GHSA-2j99-9xr9-8qvj)
+- **LOW**: Denial of Service in RSA key generation with an even public
+  exponent.
+  - `pki.rsa.generateKeyPair()`, `pki.rsa.createKeyPairGenerationState()`
+    and `pki.rsa.stepKeyPairGenerationState()` accept any public exponent
+    `e`. With an even `e`, key generation never finishes and consumes 100%
+    CPU until the process is stopped. Non-integer exponents loop the same
+    way, and negative exponents, `1` and strings return unusable key pairs.
+    The 1.4.1 fix for CVE-2026-118781 only covered the loop in
+    `BigInteger.modInverse()` for negative exponents. Applications are
+    affected only if they pass untrusted values as the RSA key generation
+    exponent.
+  - Reported by @superbot-helper.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-ch2x-r546-f75q](https://github.com/digitalbazaar/forge/security/advisories/GHSA-ch2x-r546-f75q)
 
 ### Fixed
 - [x509] Reject certificates with more than one instance of an extension in
@@ -204,6 +218,12 @@ Forge ChangeLog
     padding, used to decrypt because only the last byte was checked, and now
     fails. To decrypt it, pass a padding function to `finish()` and remove
     the padding in your code.
+- [rsa] Require the RSA key generation public exponent to be an odd integer
+  from 3 to 2^32 - 1 (RFC 8017 3.1), and convert large exponents correctly
+  (exponents of 2^31 and above produced invalid keys).
+  - **NOTE**: Other exponents now throw "Invalid RSA public exponent",
+    including when a callback is given. Previously they looped forever or
+    returned unusable keys. An unset or zero exponent still means 65537.
 
 ## 1.4.4 - 2026-11-22
 

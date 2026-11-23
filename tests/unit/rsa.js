@@ -288,6 +288,40 @@ var UTIL = require('../../lib/util');
       });
     });
 
+    // see GHSA-ch2x-r546-f75q
+    it('should reject invalid public exponents', function() {
+      var invalid = [
+        2, 4, 65538, 1, -1, -3, 3.5, '65537', 4294967297, Infinity];
+      for(var i = 0; i < invalid.length; ++i) {
+        ASSERT.throws(function() {
+          RSA.createKeyPairGenerationState(512, invalid[i]);
+        }, /Invalid RSA public exponent/, 'e = ' + invalid[i]);
+      }
+      // values that returned an unusable key pair instead of looping forever
+      var unusable = [1, -3, '65537'];
+      for(i = 0; i < unusable.length; ++i) {
+        ASSERT.throws(function() {
+          RSA.generateKeyPair({bits: 512, e: unusable[i]});
+        }, /Invalid RSA public exponent/, 'e = ' + unusable[i]);
+        ASSERT.throws(function() {
+          RSA.generateKeyPair(
+            {bits: 512, e: unusable[i]}, function() {});
+        }, /Invalid RSA public exponent/, 'e = ' + unusable[i]);
+      }
+    });
+
+    it('should generate a key pair with a large public exponent', function() {
+      // default, smallest, and above one BigInteger digit
+      ASSERT.equal(
+        RSA.createKeyPairGenerationState(512).e.toString(), '65537');
+      ASSERT.equal(
+        RSA.createKeyPairGenerationState(512, 3).e.toString(), '3');
+      var pair = RSA.generateKeyPair(
+        512, 2147483649, {prng: _samePrng()});
+      ASSERT.equal(pair.publicKey.e.toString(), '2147483649');
+      _pairCheck(pair);
+    });
+
     it('should convert private key to/from PEM', function() {
       var privateKey = PKI.privateKeyFromPem(_pem.privateKey);
       ASSERT.equal(PKI.privateKeyToPem(privateKey), _pem.privateKey);
