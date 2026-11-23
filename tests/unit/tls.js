@@ -943,6 +943,31 @@ require('../../lib/util');
         ASSERT.deepEqual(log.resuming, [false, true]);
       });
 
+      it('should not resume a session for an empty session ID', function() {
+        var log = {connected: 0, errors: [], resuming: []};
+        var serverCache = forge.tls.createSessionCache();
+        // the first client caches a session, the second offers none
+        var clientCaches = [forge.tls.createSessionCache(), null];
+        for(var i = 0; i < 2; ++i) {
+          var end = {};
+          end.client = createClient(clientCaches[i], log, function(bytes) {
+            end.server.process(bytes);
+          });
+          end.server = createServer(serverCache, log, function(bytes) {
+            end.client.process(bytes);
+          });
+          end.client.handshake();
+          log.resuming.push(
+            end.server.session ? end.server.session.resuming : null);
+          end.client.close();
+          end.server.close();
+        }
+        ASSERT.deepEqual(log.errors, []);
+        ASSERT.equal(log.connected, 2);
+        ASSERT.deepEqual(log.resuming, [false, false]);
+        ASSERT.equal(serverCache.order.length, 2);
+      });
+
       it('should not cache a server session closed during the handshake',
         function() {
           var log = {errors: []};

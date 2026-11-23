@@ -159,6 +159,10 @@ Forge ChangeLog
   `bad_record_mac` alert instead of throwing an uncaught `Error`.
 - [tls] Only save a session to the session cache when its handshake
   completed.
+- [tls] Start a new session on a server when the ClientHello has an empty
+  session ID. With a `sessionCache`, the server resumed the first cached
+  session, so the handshake failed and that session was removed from the
+  cache.
 
 ## 1.4.4 - 2026-11-22
 
