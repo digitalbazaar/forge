@@ -122,6 +122,19 @@ Forge ChangeLog
     - Bhabani Sankar Das (@007bsd).
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-7748-3pxh-4r6r](https://github.com/digitalbazaar/forge/security/advisories/GHSA-7748-3pxh-4r6r)
+- **MODERATE**: Prototype pollution via form field names in `forge.form`.
+  - `forge.form.serialize()` builds an object from a form's field names
+    without own-property checks, so a field named `__proto__[x]`,
+    `__proto__.x` or `constructor[prototype][x]` sets `x` on
+    `Object.prototype`, and `constructor[x]` sets it on `Object`. Someone
+    who can add a named input to a page that serializes a form with it, for
+    example through HTML injection that can't run script, can change the
+    page's application logic. `forge.form` needs jQuery and is only in the
+    `forge.all` browser bundle; it is not loaded by `require('node-forge')`.
+    This is the same class of issue as GHSA-6wvx-3r32-xmcg in `forge.http`.
+  - Reported by @AmirWilayah.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-c2f4-jhh5-6jxf](https://github.com/digitalbazaar/forge/security/advisories/GHSA-c2f4-jhh5-6jxf)
 
 ### Fixed
 - [x509] Reject certificates with more than one instance of an extension in
@@ -163,6 +176,13 @@ Forge ChangeLog
   session ID. With a `sessionCache`, the server resumed the first cached
   session, so the handshake failed and that session was removed from the
   cache.
+- [form] Only use own properties of the result and of the name dictionary in
+  `forge.form.serialize()`, and ignore the rest of a field name from a
+  `__proto__` segment on.
+  - **NOTE**: Fields whose names match inherited properties such as
+    `toString` or `constructor` are now serialized as plain values, and are
+    no longer combined with the inherited value or renamed through the
+    dictionary's inherited properties.
 
 ## 1.4.4 - 2026-11-22
 
