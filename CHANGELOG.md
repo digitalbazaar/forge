@@ -40,6 +40,24 @@ Forge ChangeLog
     - @jusso-dev.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-m29p-c7xq-xwj3](https://github.com/digitalbazaar/forge/security/advisories/GHSA-m29p-c7xq-xwj3)
+- **HIGH**: X.509 name constraints bypass via the deprecated subjectAltName
+  extension OID.
+  - node-forge parses an extension with the deprecated OID `2.5.29.7` as
+    `subjectAltName`, and `cert.getExtension('subjectAltName')` returns the
+    first such extension, but `pki.verifyCertificateChain()` checked only
+    the names in `2.5.29.17` extensions against name constraints. A
+    name-constrained CA can put a name outside its permitted subtrees, or
+    inside its excluded subtrees, in a `2.5.29.7` extension before the
+    `2.5.29.17` one, and the chain verifies while applications that look up
+    the names by extension name get the unchecked name. Exploitation
+    requires the private key of a name-constrained CA that chains to a
+    trusted root. This case was not covered by the fix for
+    GHSA-3cc4-3294-vgjf in 1.4.3.
+  - Reported by:
+    - @ceeditnetwork.
+    - @zachary-satterly.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-3749-gxg9-4qm7](https://github.com/digitalbazaar/forge/security/advisories/GHSA-3749-gxg9-4qm7)
 
 ### Fixed
 - [x509] Reject certificates with more than one instance of an extension in
@@ -53,6 +71,8 @@ Forge ChangeLog
 - [x509] Apply the nameConstraints of the trust anchor in
   `pki.verifyCertificateChain()` when the last certificate in the chain is
   self-issued but is not the anchor itself.
+- [x509] Check the names in deprecated `2.5.29.7` subjectAltName extensions
+  against name constraints in `pki.verifyCertificateChain()`.
 
 ## 1.4.4 - 2026-11-22
 
