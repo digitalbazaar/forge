@@ -3,6 +3,36 @@ Forge ChangeLog
 
 ## 1.4.5 - 2026-xx-xx
 
+### Security
+- **HIGH**: `basicConstraints` bypass via duplicate extensions in
+  certificate chain verification.
+  - `pki.verifyCertificateChain()` accepts certificates that contain the
+    same extension more than once, which RFC 5280 forbids, and uses only the
+    first copy. A certificate whose first `basicConstraints` and `keyUsage`
+    extensions allow it to act as a CA is accepted as one, even if later
+    copies say it is not a CA or set a `pathLenConstraint`. An attacker who
+    obtains such a certificate from a trusted CA that copies extensions from
+    certificate requests and adds its own can issue certificates for any
+    name that node-forge accepts as valid. This is the same outcome as
+    GHSA-5x38-2vff-x55p, with the current extension OIDs.
+  - Reported by:
+    - @Yeaseen.
+    - @jpabeem.
+    - @superbot-helper.
+    - @samsonmaximus.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-4f2g-8g52-xpr2](https://github.com/digitalbazaar/forge/security/advisories/GHSA-4f2g-8g52-xpr2)
+
+### Fixed
+- [x509] Reject certificates with more than one instance of an extension in
+  `pki.verifyCertificateChain()`, and reject critical extensions with the
+  deprecated `basicConstraints` OIDs `2.5.29.10` and `2.5.29.13` as
+  unsupported.
+  - **NOTE**: Such certificates now fail verification with "Certificate has
+    a duplicate extension." or "Certificate has an unsupported critical
+    extension.". Go's crypto/x509 also rejects any duplicate extension, and
+    OpenSSL rejects duplicates of the extensions it processes.
+
 ## 1.4.4 - 2026-11-22
 
 ### Security
