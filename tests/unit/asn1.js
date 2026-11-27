@@ -90,6 +90,41 @@ var UTIL = require('../../lib/util');
         });
     });
 
+    it('should reject OIDs with arcs that are not decimal numbers', function() {
+      // see GHSA-c8g7-6j84-27x3
+      // parseInt() read each of these as a different, valid OID, e.g.
+      // 1.2.840.113549.1.1.11abc as sha256WithRSAEncryption
+      [
+        '1.2.840.113549.1.1.11abc',
+        '1.2.840.113549.1.1.-3',
+        '1.2.3.abc',
+        '1.2.3.',
+        '1.2..3',
+        '1.2.3.1e3',
+        '1.2.3.0x10',
+        '1.2.03',
+        '1.2.+3',
+        '1.2. 3',
+        '1.2abc.3',
+        '01.2.3',
+        '1.02.3',
+        ' 1.2.3',
+        '1.2.3\n',
+        '1',
+        ''
+      ].forEach(function(oid) {
+        ASSERT.throws(function() {
+          ASN1.oidToDer(oid);
+        }, /^Error: Invalid OID; expected two or more decimal arcs/);
+      });
+    });
+
+    it('should convert OIDs with zero arcs', function() {
+      ['0.0', '1.2.0', '1.2.0.3', '2.0.0'].forEach(function(oid) {
+        ASSERT.equal(ASN1.derToOid(ASN1.oidToDer(oid)), oid);
+      });
+    });
+
     it('should convert INTEGER 0 to DER', function() {
       ASSERT.equal(ASN1.integerToDer(0).toHex(), '00');
     });

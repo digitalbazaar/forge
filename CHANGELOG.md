@@ -164,6 +164,21 @@ Forge ChangeLog
   - Reported by @superbot-helper.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-ch2x-r546-f75q](https://github.com/digitalbazaar/forge/security/advisories/GHSA-ch2x-r546-f75q)
+- **LOW**: ASN.1 OID arcs not validated as decimal numbers.
+  - `asn1.oidToDer()` read each arc of an OID string with `parseInt()`, so
+    arcs with trailing characters, a minus sign, spaces, leading zeros or no
+    digits were encoded as a different OID, e.g. `1.2.840.113549.1.1.11abc`
+    as sha256WithRSAEncryption (`1.2.840.113549.1.1.11`), `2.5.29.19abc` as
+    basicConstraints, or `1.2.840.113549.1.1.-3` as
+    `1.2.840.113549.1.1.4294967293`. This can bypass OID-based decisions an
+    application makes on the string before node-forge encodes it, such as
+    a requested certificate extension `id`. The fix for GHSA-4642-5mcj-2rqw
+    in 1.4.1 only checked the range of the first two arcs.
+  - Reported by:
+    - @superbot-helper.
+    - @manus-pi.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-c8g7-6j84-27x3](https://github.com/digitalbazaar/forge/security/advisories/GHSA-c8g7-6j84-27x3)
 
 ### Fixed
 - [x509] Reject certificates with more than one instance of an extension in
@@ -231,6 +246,14 @@ Forge ChangeLog
   - **NOTE**: Other sizes now throw "Invalid RSA modulus size", including
     when a callback is given. An unset or zero size still means 2048, and
     numeric strings are still accepted.
+- [asn1] `asn1.oidToDer()` throws unless the OID string is two or more
+  decimal arcs separated by dots, with no signs, spaces, leading zeros or
+  other characters.
+  - **NOTE**: Such strings used to be encoded from the digits at the start
+    of each arc, and now throw "Invalid OID; expected two or more decimal
+    arcs separated by dots.". This also applies to OIDs given to
+    certificate, CSR, PKCS#7 and PKCS#12 functions, such as extension and
+    attribute `id`s.
 
 ## 1.4.4 - 2026-11-22
 
