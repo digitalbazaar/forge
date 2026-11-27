@@ -379,6 +379,11 @@ Forge ChangeLog
     `bank.example.com`. Wildcard commonNames of end-entity certificates
     without a dNSName subjectAltName are now checked against dNSName
     constraints.
+- [x509] Encode registeredID (type 8) names in `subjectAltName` and
+  `cRLDistributionPoints` extensions. Names given as `oid`, as parsed
+  certificates have them, threw "oid.split is not a function", and names
+  given as `value` threw "URI malformed" for OIDs with an arc above 127,
+  such as `1.2.840.113549`.
 
 ## 1.4.4 - 2026-11-22
 

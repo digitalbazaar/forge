@@ -423,6 +423,63 @@ var UTIL = require('../../lib/util');
       });
     });
 
+    it('should generate a certificate with registeredID names', function() {
+      var keys = {
+        privateKey: PKI.privateKeyFromPem(_pem.privateKey),
+        publicKey: PKI.publicKeyFromPem(_pem.publicKey)
+      };
+      var attrs = [{name: 'commonName', value: 'example.org'}];
+      // OIDs with multi-byte arcs, given as `oid` and as the older `value`
+      var cert = createCertificate({
+        publicKey: keys.publicKey,
+        signingKey: keys.privateKey,
+        extensions: [{
+          name: 'subjectAltName',
+          altNames: [
+            {type: 8, oid: '1.2.840.113549.1.1.1'},
+            {type: 8, value: '1.3.6.1.4.1.311'}
+          ]
+        }, {
+          id: '2.5.29.31',
+          altNames: [{type: 8, oid: '1.2.840.113549'}]
+        }],
+        serialNumber: '01',
+        subject: attrs,
+        issuer: attrs,
+        isCA: true
+      });
+
+      var pem = PKI.certificateToPem(cert);
+      cert = PKI.certificateFromPem(pem);
+
+      var ext = cert.getExtension('subjectAltName');
+      ASSERT.equal(ext.altNames.length, 2);
+      ASSERT.equal(ext.altNames[0].type, 8);
+      ASSERT.equal(ext.altNames[0].oid, '1.2.840.113549.1.1.1');
+      ASSERT.equal(ext.altNames[1].type, 8);
+      ASSERT.equal(ext.altNames[1].oid, '1.3.6.1.4.1.311');
+
+      // [8] 1.2.840.113549 in DistributionPoint.distributionPoint.fullName
+      ext = cert.getExtension({id: '2.5.29.31'});
+      ASSERT.equal(ext.value, UTIL.hexToBytes(
+        '300e300ca00aa00888062a864886f70d'));
+
+      // a parsed name can be used to create a new certificate
+      var parsed = cert.getExtension('subjectAltName').altNames;
+      cert = createCertificate({
+        publicKey: keys.publicKey,
+        signingKey: keys.privateKey,
+        extensions: [{name: 'subjectAltName', altNames: parsed}],
+        serialNumber: '02',
+        subject: attrs,
+        issuer: attrs,
+        isCA: true
+      });
+      cert = PKI.certificateFromPem(PKI.certificateToPem(cert));
+      ASSERT.equal(cert.getExtension('subjectAltName').altNames[0].oid,
+        '1.2.840.113549.1.1.1');
+    });
+
     it('should generate a certificate with nsComment extension', function() {
       var keys = {
         privateKey: PKI.privateKeyFromPem(_pem.privateKey),
