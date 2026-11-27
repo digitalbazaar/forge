@@ -322,6 +322,32 @@ var UTIL = require('../../lib/util');
       _pairCheck(pair);
     });
 
+    // see GHSA-ch2x-r546-f75q
+    it('should reject invalid modulus sizes', function() {
+      // small sizes looped forever looking for primes
+      var invalid = [1, 2, 8, 16, 255, -512, 512.5, Infinity, '16', {}];
+      for(var i = 0; i < invalid.length; ++i) {
+        ASSERT.throws(function() {
+          RSA.createKeyPairGenerationState(invalid[i]);
+        }, /Invalid RSA modulus size/, 'bits = ' + invalid[i]);
+      }
+      // sizes below 256 bits always use the JavaScript implementation
+      var small = [8, 16, 255];
+      for(i = 0; i < small.length; ++i) {
+        ASSERT.throws(function() {
+          RSA.generateKeyPair({bits: small[i]});
+        }, /Invalid RSA modulus size/, 'bits = ' + small[i]);
+        ASSERT.throws(function() {
+          RSA.generateKeyPair(small[i], function() {});
+        }, /Invalid RSA modulus size/, 'bits = ' + small[i]);
+      }
+      // unset, zero and numeric strings are still accepted
+      ASSERT.equal(RSA.createKeyPairGenerationState().bits, 2048);
+      ASSERT.equal(RSA.createKeyPairGenerationState(0).bits, 2048);
+      ASSERT.equal(RSA.createKeyPairGenerationState('512').bits, 512);
+      ASSERT.equal(RSA.createKeyPairGenerationState(256).bits, 256);
+    });
+
     it('should convert private key to/from PEM', function() {
       var privateKey = PKI.privateKeyFromPem(_pem.privateKey);
       ASSERT.equal(PKI.privateKeyToPem(privateKey), _pem.privateKey);
