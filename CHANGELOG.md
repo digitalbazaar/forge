@@ -58,6 +58,20 @@ Forge ChangeLog
     - @zachary-satterly.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-3749-gxg9-4qm7](https://github.com/digitalbazaar/forge/security/advisories/GHSA-3749-gxg9-4qm7)
+- **HIGH**: ASN.1 quadratic parsing time via BIT STRING decoding.
+  - By default `asn1.fromDer()` tries to decode the contents of each BIT
+    STRING as ASN.1. That decode was bounded by the bytes left in the
+    enclosing structure instead of by the BIT STRING's own length, so a BIT
+    STRING whose contents start an indefinite length SEQUENCE made it read
+    all of the following siblings before giving up. A sequence of such BIT
+    STRINGs took quadratic time: an 80 KB input took over 13 seconds. This
+    affects every API that parses DER or PEM input, such as
+    `pki.certificateFromPem()` and certificates received in TLS. The fix
+    for GHSA-rhr8-3pm8-cq29 in 1.4.1 limited the depth of this decode but
+    not its length.
+  - Reported by @superbot-helper.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-hvfg-x766-5wj9](https://github.com/digitalbazaar/forge/security/advisories/GHSA-hvfg-x766-5wj9)
 - **MODERATE**: X.509 name constraints bypass via directoryName string
   types.
   - `pki.verifyCertificateChain()` compared directoryName attribute values
@@ -254,6 +268,8 @@ Forge ChangeLog
     arcs separated by dots.". This also applies to OIDs given to
     certificate, CSR, PKCS#7 and PKCS#12 functions, such as extension and
     attribute `id`s.
+- [asn1] Only read a BIT STRING's own contents when `asn1.fromDer()` tries
+  to decode them as ASN.1.
 
 ## 1.4.4 - 2026-11-22
 

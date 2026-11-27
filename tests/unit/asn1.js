@@ -1356,6 +1356,33 @@ var UTIL = require('../../lib/util');
         ASSERT.equal(asn1.value, der.substr(2));
       });
 
+      // see GHSA-hvfg-x766-5wj9
+      it('should only read BIT STRING contents when decoding them', function() {
+        // BIT STRINGs holding an unterminated indefinite length SEQUENCE
+        // (00 30 80) made each decode read all of the following siblings:
+        // quadratic cost in the number of BIT STRINGs
+        var n = 1024;
+        var body = '';
+        for(var i = 0; i < n; ++i) {
+          body += _h2b('03 03 00 30 80');
+        }
+        var der = _h2b('30 82') + UTIL.hexToBytes(
+          ('000' + body.length.toString(16)).slice(-4)) + body;
+        var buffer = UTIL.createBuffer(der);
+        var reads = 0;
+        var getByte = buffer.getByte;
+        buffer.getByte = function() {
+          ++reads;
+          return getByte.call(this);
+        };
+        var asn1 = ASN1.fromDer(buffer);
+        ASSERT.equal(asn1.value.length, n);
+        ASSERT.equal(asn1.value[0].value, _h2b('00 30 80'));
+        ASSERT.equal(_der(asn1), der);
+        // about 5 reads per BIT STRING (was over 1000)
+        ASSERT.ok(reads < 10 * n, 'reads: ' + reads);
+      });
+
       it('should convert indefinite length seq from BER', function() {
         _asn1Test({
           init: function(b) {
