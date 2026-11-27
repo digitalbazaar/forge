@@ -150,16 +150,17 @@ Forge ChangeLog
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-2j99-9xr9-8qvj](https://github.com/digitalbazaar/forge/security/advisories/GHSA-2j99-9xr9-8qvj)
 - **LOW**: Denial of Service in RSA key generation with an even public
-  exponent.
+  exponent or an invalid modulus size.
   - `pki.rsa.generateKeyPair()`, `pki.rsa.createKeyPairGenerationState()`
     and `pki.rsa.stepKeyPairGenerationState()` accept any public exponent
     `e`. With an even `e`, key generation never finishes and consumes 100%
     CPU until the process is stopped. Non-integer exponents loop the same
     way, and negative exponents, `1` and strings return unusable key pairs.
-    The 1.4.1 fix for CVE-2026-118781 only covered the loop in
-    `BigInteger.modInverse()` for negative exponents. Applications are
-    affected only if they pass untrusted values as the RSA key generation
-    exponent.
+    Small modulus sizes (`bits`, e.g. below 24 with `e` = 3, or negative)
+    and non-integer sizes also loop forever. The 1.4.1 fix for
+    CVE-2026-118781 only covered the loop in `BigInteger.modInverse()` for
+    negative exponents. Applications are affected only if they pass
+    untrusted values as the RSA key generation exponent or size.
   - Reported by @superbot-helper.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-ch2x-r546-f75q](https://github.com/digitalbazaar/forge/security/advisories/GHSA-ch2x-r546-f75q)
@@ -224,6 +225,12 @@ Forge ChangeLog
   - **NOTE**: Other exponents now throw "Invalid RSA public exponent",
     including when a callback is given. Previously they looped forever or
     returned unusable keys. An unset or zero exponent still means 65537.
+- [rsa] Require the RSA key generation modulus size (`bits`) to be an
+  integer of at least 256 bits. Smaller and non-integer sizes could loop
+  forever.
+  - **NOTE**: Other sizes now throw "Invalid RSA modulus size", including
+    when a callback is given. An unset or zero size still means 2048, and
+    numeric strings are still accepted.
 
 ## 1.4.4 - 2026-11-22
 
