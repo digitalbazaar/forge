@@ -758,6 +758,29 @@ var UTIL = require('../../lib/util');
             key.verify(md.digest().getBytes(), signature, pss), true);
         });
 
+        it('should rsa sign and verify using a ' + keySize + '-bit key and PSS padding with saltLength 0', function() {
+          var privateKey = PKI.privateKeyFromPem(params.privateKeyPem);
+          var publicKey = PKI.publicKeyFromPem(params.publicKeyPem);
+
+          var md = MD.sha1.create();
+          md.start();
+          md.update('just testing');
+
+          // create signature with an empty salt
+          var pss = PSS.create({
+            md: MD.sha1.create(),
+            mgf: MGF.mgf1.create(MD.sha1.create()),
+            saltLength: 0
+          });
+          var signature = privateKey.sign(md, pss);
+
+          // verify signature
+          md.start();
+          md.update('just testing');
+          ASSERT.equal(
+            publicKey.verify(md.digest().getBytes(), signature, pss), true);
+        });
+
         it('should rsa sign using a ' + keySize + '-bit key and PSS padding using salt "abc"', function() {
           var privateKey = PKI.privateKeyFromPem(params.privateKeyPem);
 
