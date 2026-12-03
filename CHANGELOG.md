@@ -1,6 +1,15 @@
 Forge ChangeLog
 ===============
 
+## 1.4.5 - 2026-xx-xx
+
+### Fixed
+- [pss] Fix `pss.verify()` rejecting valid RSASSA-PSS signatures with
+  `saltLength: 0`. Step 11 took the last `sLen` octets of DB with
+  `db.substr(-sLen)`, which returns all of DB when `sLen` is 0 instead of
+  the empty salt (RFC 8017 9.1.2). Reported in
+  [#1170](https://github.com/digitalbazaar/forge/issues/1170) by @trackoor.
+
 ## 1.4.4 - 2026-11-22
 
 ### Security
