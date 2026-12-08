@@ -704,6 +704,24 @@ var UTIL = require('../../lib/util');
             publicKey.verify(md.digest().getBytes(), signature, pss), true);
         });
 
+        it('should sign and verify with a ' + keySize + '-bit key, PSS padding, and a zero length salt', function() {
+          var privateKey = PKI.privateKeyFromPem(params.privateKeyPem);
+          var publicKey = PKI.publicKeyFromPem(params.publicKeyPem);
+
+          var md = MD.sha1.create();
+          md.start();
+          md.update('just testing');
+
+          var pss = PSS.create(
+            MD.sha1.create(), MGF.mgf1.create(MD.sha1.create()), 0);
+          var signature = privateKey.sign(md, pss);
+
+          md.start();
+          md.update('just testing');
+          ASSERT.equal(
+            publicKey.verify(md.digest().getBytes(), signature, pss), true);
+        });
+
         it('should verify an rsa signature using a ' + keySize + '-bit key and PSS padding', function() {
           var signature = UTIL.decode64(params.signaturePss);
           var key = PKI.publicKeyFromPem(params.publicKeyPem);
