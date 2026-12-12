@@ -493,6 +493,51 @@ var UTIL = require('../../lib/util');
       ASSERT.ok(publicKey.verify(md.digest().getBytes(), signature));
     });
 
+    it('should limit RSA public key sizes', function() {
+      // see GHSA-fmgx-xj44-xhxr and PoC in /tests/pocs/
+      // OpenSSL's limits: n at most 16384 bits, e less than n, and e at
+      // most 64 bits when n is larger than 3072 bits
+      var ONE = JSBN.BigInteger.ONE;
+      var E = new JSBN.BigInteger('65537');
+      var n = PKI.publicKeyFromPem(_pem.publicKey).n;
+      var signature = UTIL.hexToBytes(_signature);
+      // odd number with the given number of bits
+      function bits(count) {
+        return ONE.shiftLeft(count - 1).add(ONE);
+      }
+      function encrypt(n, e) {
+        return PKI.setRsaPublicKey(n, e).encrypt('message');
+      }
+      function verify(n, e) {
+        return PKI.setRsaPublicKey(n, e).verify(
+          '0123456789abcdef0123', signature);
+      }
+      var tooLarge = /modulus is larger than 16384 bits/;
+      var badExponent = /public exponent is too large for the modulus/;
+
+      ASSERT.throws(function() {
+        encrypt(bits(16385), E);
+      }, tooLarge);
+      ASSERT.throws(function() {
+        verify(n, n);
+      }, badExponent);
+      ASSERT.throws(function() {
+        verify(n, n.add(ONE.shiftLeft(1)));
+      }, badExponent);
+      ASSERT.throws(function() {
+        verify(n, bits(8192));
+      }, badExponent);
+      ASSERT.throws(function() {
+        encrypt(bits(3073), bits(65));
+      }, badExponent);
+
+      // allowed
+      encrypt(bits(16384), E);
+      encrypt(bits(3073), bits(64));
+      encrypt(bits(3072), bits(65));
+      encrypt(n, bits(65));
+    });
+
     it('should generate missing CRT parameters, sign, and verify', function() {
       var privateKey = PKI.privateKeyFromPem(_pem.privateKey);
 
