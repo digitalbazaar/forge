@@ -349,6 +349,107 @@ var UTIL = require('../../lib/util');
       });
     });
 
+    describe('GHSA-6pgf-8pq2-6hv6 iteration count limits', function() {
+      // https://github.com/digitalbazaar/forge/security/advisories/GHSA-6pgf-8pq2-6hv6
+      // see PoC in /tests/pocs/
+      // Iteration counts read from PKCS#12 MACs and PBE parameters are
+      // limited by forge.pbe.maxIterations. The tests lower the limit so
+      // that no long key derivation runs, with or without the check.
+      var password = 'password';
+      var maxIterations;
+      beforeEach(function() {
+        maxIterations = forge.pbe.maxIterations;
+        forge.pbe.maxIterations = 100;
+      });
+      afterEach(function() {
+        forge.pbe.maxIterations = maxIterations;
+      });
+
+      function _pfx(count, options) {
+        options = options || {};
+        options.count = count;
+        options.generateLocalKeyId = false;
+        var privateKey = PKI.privateKeyFromPem(_data.privateKey);
+        return ASN1.fromDer(ASN1.toDer(PKCS12.toPkcs12Asn1(
+          privateKey, _data.certificate, password, options)));
+      }
+
+      function _encryptedKey(count, algorithm) {
+        var privateKeyInfo = PKI.wrapRsaPrivateKey(PKI.privateKeyToAsn1(
+          PKI.privateKeyFromPem(_data.privateKey)));
+        return ASN1.fromDer(ASN1.toDer(PKI.encryptPrivateKeyInfo(
+          privateKeyInfo, password, {algorithm: algorithm, count: count})));
+      }
+
+      it('should default to 1000000', function() {
+        ASSERT.equal(maxIterations, 1000000);
+      });
+
+      it('should limit the PKCS#12 MAC iteration count', function() {
+        PKCS12.pkcs12FromAsn1(_pfx(100), password);
+        ASSERT.throws(function() {
+          PKCS12.pkcs12FromAsn1(_pfx(101), password);
+        }, /PKCS#12 MAC iteration count is greater than the maximum of 100/);
+      });
+
+      it('should limit the PBES2 iteration count', function() {
+        PKI.decryptPrivateKeyInfo(_encryptedKey(100, 'aes128'), password);
+        ASSERT.throws(function() {
+          PKI.decryptPrivateKeyInfo(_encryptedKey(101, 'aes128'), password);
+        }, /PBES2 iteration count is greater than the maximum of 100/);
+        // in a PKCS#12 file without a MAC
+        ASSERT.throws(function() {
+          PKCS12.pkcs12FromAsn1(
+            _pfx(101, {algorithm: 'aes128', useMac: false}), password);
+        }, /PBES2 iteration count is greater than the maximum of 100/);
+      });
+
+      it('should limit the PKCS#12 PBE iteration count', function() {
+        PKI.decryptPrivateKeyInfo(_encryptedKey(100, '3des'), password);
+        ASSERT.throws(function() {
+          PKI.decryptPrivateKeyInfo(_encryptedKey(101, '3des'), password);
+        }, /PKCS#12 PBE iteration count is greater than the maximum of 100/);
+        ASSERT.throws(function() {
+          PKCS12.pkcs12FromAsn1(
+            _pfx(101, {algorithm: '3des', useMac: false}), password);
+        }, /PKCS#12 PBE iteration count is greater than the maximum of 100/);
+      });
+
+      it('should read larger counts after raising the limit', function() {
+        forge.pbe.maxIterations = 2048;
+        var p12 = PKCS12.pkcs12FromAsn1(_pfx(2048), password);
+        var bags = p12.getBags({bagType: PKI.oids.pkcs8ShroudedKeyBag});
+        ASSERT.equal(bags[PKI.oids.pkcs8ShroudedKeyBag].length, 1);
+        ASSERT.ok(PKI.decryptPrivateKeyInfo(
+          _encryptedKey(2048, '3des'), password));
+      });
+
+      it('should not limit the count used to encrypt', function() {
+        forge.pbe.maxIterations = 2048;
+        var pfx = _pfx(2049);
+        var encrypted = _encryptedKey(2049, 'aes128');
+        forge.pbe.maxIterations = 2049;
+        PKCS12.pkcs12FromAsn1(pfx, password);
+        ASSERT.ok(PKI.decryptPrivateKeyInfo(encrypted, password));
+      });
+
+      it('should reject a MAC iteration count that is not exact', function() {
+        // a positive 129-byte INTEGER parses as Infinity; nothing larger
+        // than 2^53 - 1 can be read exactly
+        forge.pbe.maxIterations = Infinity;
+        [
+          '7f' + new Array(129).join('ff'),
+          '20000000000000'
+        ].forEach(function(hex) {
+          var pfx = _pfx(1);
+          pfx.value[2].value[2].value = UTIL.hexToBytes(hex);
+          ASSERT.throws(function() {
+            PKCS12.pkcs12FromAsn1(pfx, password);
+          }, /PKCS#12 MAC iteration count is too large/);
+        });
+      });
+    });
+
     it('should load a PKCS#12 with an ECDSA key in a certificate (unsupported key format)', function() {
       var p12Der = UTIL.decode64(_data.p12ecdsa);
       var p12Asn1 = ASN1.fromDer(p12Der);
