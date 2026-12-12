@@ -782,6 +782,71 @@ require('../../lib/util');
       });
     });
 
+    describe('server certificate RSA key', function() {
+      it('should fail if the server key is rejected', function() {
+        // the certificate's public exponent is not less than the modulus,
+        // so encrypting the premaster secret fails
+        var keys = forge.pki.rsa.generateKeyPair(512);
+        var cert = forge.pki.createCertificate();
+        cert.publicKey = forge.pki.setRsaPublicKey(
+          keys.publicKey.n, keys.publicKey.n);
+        cert.serialNumber = '01';
+        cert.validity.notBefore = new Date();
+        cert.validity.notAfter = new Date();
+        cert.validity.notAfter.setFullYear(
+          cert.validity.notBefore.getFullYear() + 1);
+        cert.setSubject([{name: 'commonName', value: 'server'}]);
+        cert.setIssuer([{name: 'commonName', value: 'server'}]);
+        cert.sign(keys.privateKey);
+        var serverCert = forge.pki.certificateToPem(cert);
+        var serverKey = forge.pki.privateKeyToPem(keys.privateKey);
+
+        var end = {};
+        var errors = [];
+        var alerts = [];
+        end.client = forge.tls.createConnection({
+          server: false,
+          verify: function() {
+            return true;
+          },
+          connected: function() {},
+          tlsDataReady: function(c) {
+            end.server.process(c.tlsData.getBytes());
+          },
+          dataReady: function() {},
+          closed: function() {},
+          error: function(c, error) {
+            errors.push(error.message);
+            alerts.push(error.alert.description);
+          }
+        });
+        end.server = forge.tls.createConnection({
+          server: true,
+          getCertificate: function() {
+            return serverCert;
+          },
+          getPrivateKey: function() {
+            return serverKey;
+          },
+          connected: function() {},
+          tlsDataReady: function(c) {
+            end.client.process(c.tlsData.getBytes());
+          },
+          dataReady: function() {},
+          closed: function() {},
+          error: function() {}
+        });
+
+        end.client.handshake();
+        ASSERT.deepEqual(errors, ['Could not encrypt the premaster secret ' +
+          'with the server certificate\'s public key.']);
+        ASSERT.deepEqual(alerts,
+          [forge.tls.Alert.Description.bad_certificate]);
+        ASSERT.equal(end.client.fail, true);
+        ASSERT.equal(end.client.isConnected, false);
+      });
+    });
+
     describe('client without a session', function() {
       // see GHSA-j8rw-jp99-435v
       // warning close_notify alert

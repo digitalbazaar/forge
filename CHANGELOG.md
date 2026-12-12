@@ -72,6 +72,23 @@ Forge ChangeLog
   - Reported by @superbot-helper.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-hvfg-x766-5wj9](https://github.com/digitalbazaar/forge/security/advisories/GHSA-hvfg-x766-5wj9)
+- **HIGH**: RSA public-key operations accept keys of any size.
+  - The time `verify()` and `encrypt()` take on an RSA public key grows with
+    the sizes of its public exponent and modulus, and neither was limited.
+    The keys often come from untrusted input: `pki.verifyCertificateChain()`
+    checks each certificate's signature with the issuer key from the chain
+    before it decides whether the chain is trusted, and `forge.tls` does
+    this for the peer's certificates during the handshake. A 2048-bit key
+    with a 65537-bit public exponent (an 11 KB certificate) took about 2
+    seconds per signature check, and larger keys took minutes, blocking
+    the event loop. Public-key operations now use OpenSSL's limits.
+  - Reported by:
+    - Bhabani Sankar Das (@007bsd).
+    - @AmirWilayah.
+    - @samsonmaximus.
+    - @wihansaem1991.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-fmgx-xj44-xhxr](https://github.com/digitalbazaar/forge/security/advisories/GHSA-fmgx-xj44-xhxr)
 - **MODERATE**: X.509 name constraints bypass via directoryName string
   types.
   - `pki.verifyCertificateChain()` compared directoryName attribute values
@@ -270,6 +287,18 @@ Forge ChangeLog
     attribute `id`s.
 - [asn1] Only read a BIT STRING's own contents when `asn1.fromDer()` tries
   to decode them as ASN.1.
+- [rsa] Limit RSA public keys in public-key operations (`verify()` and
+  `encrypt()`) as OpenSSL does: a modulus of at most 16384 bits, and a
+  public exponent less than the modulus and of at most 64 bits when the
+  modulus is larger than 3072 bits.
+  - **NOTE**: Using a public key outside these limits now throws an
+    `Error` ("Invalid RSA public key; ..."). OpenSSL, and so Node.js
+    `crypto`, refuses the same keys. In `pki.verifyCertificateChain()` the
+    certificate fails with "Certificate signature is invalid.".
+- [tls] Fail the handshake with a `bad_certificate` alert when the server
+  certificate's RSA key can't encrypt the premaster secret (for example, a
+  key that is too small or now rejected), instead of throwing from
+  `handshake()` or `process()`.
 
 ## 1.4.4 - 2026-11-22
 
