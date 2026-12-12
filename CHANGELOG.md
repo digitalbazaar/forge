@@ -384,11 +384,14 @@ Forge ChangeLog
   certificates have them, threw "oid.split is not a function", and names
   given as `value` threw "URI malformed" for OIDs with an arc above 127,
   such as `1.2.840.113549`.
-- [pss] Fix `pss.verify()` rejecting valid RSASSA-PSS signatures with
-  `saltLength: 0`. Step 11 took the last `sLen` octets of DB with
-  `db.substr(-sLen)`, which returns all of DB when `sLen` is 0 instead of
-  the empty salt (RFC 8017 9.1.2). Reported in
-  [#1170](https://github.com/digitalbazaar/forge/issues/1170) by @trackoor.
+- [pss] Verify RSASSA-PSS signatures with `saltLength: 0`. `verify()` took
+  all of DB as the salt instead of an empty salt (RFC 8017 9.1.2 step 11),
+  so valid signatures with an empty salt, including forge's own, were
+  rejected. Reported by @trackoor
+  ([#1170](https://github.com/digitalbazaar/forge/issues/1170)). From PR
+  [#1172](https://github.com/digitalbazaar/forge/pull/1172) by
+  @saruk-vedant (same fix in
+  [#1173](https://github.com/digitalbazaar/forge/pull/1173) by @r00tkrnl).
 
 ## 1.4.4 - 2026-11-22
 
