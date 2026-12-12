@@ -1,6 +1,8 @@
 Forge ChangeLog
 ===============
 
+## 1.4.5 - 2026-xx-xx
+
 ## 1.4.4 - 2026-11-22
 
 ### Security
@@ -14,7 +16,7 @@ Forge ChangeLog
     affected. Replace multi-prime keys that were used to sign with forge.
   - Found while reviewing
     [#1143](https://github.com/digitalbazaar/forge/issues/1143).
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-140099](https://www.cve.org/CVERecord?id=CVE-2026-140099)
   - GHSA ID: [GHSA-w73w-hhm4-q25p](https://github.com/digitalbazaar/forge/security/advisories/GHSA-w73w-hhm4-q25p)
 
 ### Fixed
