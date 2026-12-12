@@ -295,6 +295,12 @@ Forge ChangeLog
     `Error` ("Invalid RSA public key; ..."). OpenSSL, and so Node.js
     `crypto`, refuses the same keys. In `pki.verifyCertificateChain()` the
     certificate fails with "Certificate signature is invalid.".
+- [rsa] Reject RSA public keys whose public exponent is even or less than
+  3 (RFC 8017 3.1) in public-key operations. With e = 1, encryption
+  returned the padded message unchanged and anyone could make signatures
+  that verify. Reported by @hsnyus-09.
+  - **NOTE**: Using such a key now throws an `Error` ("Invalid RSA public
+    key; the public exponent must be an odd number of at least 3.").
 - [tls] Fail the handshake with a `bad_certificate` alert when the server
   certificate's RSA key can't encrypt the premaster secret (for example, a
   key that is too small or now rejected), instead of throwing from

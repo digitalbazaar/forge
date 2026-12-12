@@ -538,6 +538,22 @@ var UTIL = require('../../lib/util');
       encrypt(n, bits(65));
     });
 
+    it('should reject RSA public exponents below 3 or even', function() {
+      // RFC 8017 3.1
+      var n = PKI.publicKeyFromPem(_pem.publicKey).n;
+      var invalid = /public exponent must be an odd number of at least 3/;
+      ['-3', '0', '1', '2', '4', '10000'].forEach(function(e) {
+        var key = PKI.setRsaPublicKey(n, new JSBN.BigInteger(e));
+        ASSERT.throws(function() {
+          key.encrypt('message');
+        }, invalid);
+        ASSERT.throws(function() {
+          key.verify('0123456789abcdef0123', UTIL.hexToBytes(_signature));
+        }, invalid);
+      });
+      PKI.setRsaPublicKey(n, new JSBN.BigInteger('3')).encrypt('message');
+    });
+
     it('should generate missing CRT parameters, sign, and verify', function() {
       var privateKey = PKI.privateKeyFromPem(_pem.privateKey);
 
@@ -1446,12 +1462,12 @@ var UTIL = require('../../lib/util');
     describe('canonical DigestInfo checks', function() {
       // see GHSA-2g46-22mc-6gwp (CVE-2026-85393) and GHSA-6qrw-m8cv-hcxf
       // Non-canonical DigestInfo encodings leave room for low exponent
-      // signature forgery. A public key with e=1 makes the signature equal
-      // to the encoded message so DigestInfo values can be built directly.
-      // (approach from PR #1160)
-      var publicKey = RSA.setPublicKey(
-        new JSBN.BigInteger(new Array(257).join('f'), 16),
-        new JSBN.BigInteger('1', 10));
+      // signature forgery. Each encoded message is signed with the raw
+      // private key operation so DigestInfo values can be built directly.
+      // (PR #1160 used a public key with e=1 instead, which public-key
+      // operations now reject, RFC 8017 3.1)
+      var privateKey = PKI.privateKeyFromPem(_pem.privateKey);
+      var publicKey = PKI.publicKeyFromPem(_pem.publicKey);
       // sha256('hello world!')
       var H = '7509e5bda0c762d2bac7f90d758b5b2263fa01ccbc542ab5e3df163be08e6ca9';
       var OID = '0609608648016503040201';
@@ -1460,8 +1476,9 @@ var UTIL = require('../../lib/util');
       function _verifyDigest(digestInfoHex, digest) {
         // EMSA-PKCS1-v1_5 block for a 128 byte modulus
         var padLength = 128 - 3 - digestInfoHex.length / 2;
-        var S = UTIL.hexToBytes(
+        var EM = UTIL.hexToBytes(
           '0001' + new Array(padLength + 1).join('ff') + '00' + digestInfoHex);
+        var S = RSA.encrypt(EM, privateKey, false);
         return publicKey.verify(digest, S);
       }
 
