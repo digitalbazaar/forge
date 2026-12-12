@@ -89,6 +89,22 @@ Forge ChangeLog
     - @wihansaem1991.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-fmgx-xj44-xhxr](https://github.com/digitalbazaar/forge/security/advisories/GHSA-fmgx-xj44-xhxr)
+- **HIGH**: Unbounded PBE iteration counts in PKCS#12 and encrypted private
+  keys.
+  - `pkcs12.pkcs12FromAsn1()` and `pki.decryptPrivateKeyInfo()` ran key
+    derivation with the iteration count found in the data (PKCS#12 MAC,
+    PBES2 and PKCS#12 PBE parameters) with no upper bound. Key derivation is
+    synchronous, so a crafted file of a few hundred bytes could block the
+    process for hours. A PKCS#12 MAC count too long for a JavaScript number
+    was read as `Infinity`, and the loop never ended. The MAC key is
+    derived before the MAC is compared, so the file doesn't need to match
+    the application's password. Counts are now limited by
+    `forge.pbe.maxIterations`.
+  - Reported by @yueyueL, @manus-use, @lanjianchun, @shubtheone,
+    @AmirWilayah, @lunathewanderer, @zzado, @jusso-dev, and Rafael Furtado
+    Victor dos Santos (@Rafaelfurtadovs).
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-6pgf-8pq2-6hv6](https://github.com/digitalbazaar/forge/security/advisories/GHSA-6pgf-8pq2-6hv6)
 - **MODERATE**: X.509 name constraints bypass via directoryName string
   types.
   - `pki.verifyCertificateChain()` compared directoryName attribute values
@@ -211,6 +227,16 @@ Forge ChangeLog
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-c8g7-6j84-27x3](https://github.com/digitalbazaar/forge/security/advisories/GHSA-c8g7-6j84-27x3)
 
+### Added
+- [pbe] Add `forge.pbe.maxIterations`, the maximum iteration count accepted
+  when reading PKCS#12 MACs and PBES2 or PKCS#12 PBE parameters. The
+  default is 1000000. Counts used when encrypting are not limited.
+  - **NOTE**: PKCS#12 files and encrypted private keys that use more than
+    1000000 iterations now fail to load with "... iteration count is greater
+    than the maximum of 1000000 (pbe.maxIterations)." Common tools use far
+    fewer (2048 for OpenSSL 3 and forge). Raise `forge.pbe.maxIterations`
+    to read such files.
+
 ### Fixed
 - [x509] Reject certificates with more than one instance of an extension in
   `pki.verifyCertificateChain()`, and reject critical extensions with the
@@ -305,6 +331,9 @@ Forge ChangeLog
   certificate's RSA key can't encrypt the premaster secret (for example, a
   key that is too small or now rejected), instead of throwing from
   `handshake()` or `process()`.
+- [pkcs12] Reject PKCS#12 MAC iteration counts above 2^53 - 1, which can't
+  be read exactly. A count too long for a JavaScript number was read as
+  `Infinity` and key derivation never finished.
 
 ## 1.4.4 - 2026-11-22
 

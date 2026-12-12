@@ -1411,6 +1411,11 @@ var encryptedPrivateKeyInfo = pki.encryptPrivateKeyInfo(
 var privateKeyInfo = pki.decryptPrivateKeyInfo(
   encryptedPrivateKeyInfo, 'myCustomPasswordHere');
 
+// iteration counts above forge.pbe.maxIterations (default 1000000) are
+// rejected when decrypting, since the count comes from the encrypted data;
+// raise it to read keys that use more iterations
+forge.pbe.maxIterations = 2000000;
+
 // converts an EncryptedPrivateKeyInfo to PEM
 var pem = pki.encryptedPrivateKeyToPem(encryptedPrivateKeyInfo);
 
@@ -1520,6 +1525,12 @@ Provides the cryptographic archive file format from [PKCS#12][].
 **Note for Chrome/Firefox/iOS/similar users**: If you have trouble importing
 a PKCS#12 container, try using the TripleDES algorithm. It can be passed
 to `forge.pkcs12.toPkcs12Asn1` using the `{algorithm: '3des'}` option.
+
+**Note**: `forge.pkcs12.pkcs12FromAsn1` rejects MAC and encryption iteration
+counts above `forge.pbe.maxIterations` (default 1000000). The counts come
+from the file and key derivation is synchronous, so the limit keeps a small
+crafted file from blocking for hours. Raise it to read files that use more
+iterations.
 
 __Examples__
 
