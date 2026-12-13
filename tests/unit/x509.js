@@ -2534,6 +2534,44 @@ var UTIL = require('../../lib/util');
       ASSERT.equal(err.error, PKI.certificateError.unsupported_certificate);
     });
 
+    it('should check wildcard dNSNames against excluded subtrees', function() {
+      // see GHSA-v534-89xw-5wvm and PoC in /tests/pocs/
+      var exclude = [nameConstraints([], [[2, 'bank.example.com']])];
+      function dnsName(value) {
+        return [san([{type: 2, value: value}])];
+      }
+      function excluded(leafSubject, leafExtensions) {
+        return getError(function() {
+          verifyLeaf(exclude, leafSubject, leafExtensions);
+        }).message;
+      }
+      var message =
+        'Certificate subject name is excluded by a name constraint.';
+      ASSERT.equal(excluded(dn('leaf'), dnsName('*.example.com')), message);
+      ASSERT.equal(excluded(dn('leaf'), dnsName('ba*.example.com')), message);
+      ASSERT.equal(excluded(dn('leaf'), dnsName('*.bank.example.com')),
+        message);
+      // a wildcard commonName checked as a dNSName
+      ASSERT.equal(excluded(dn('*.example.com'), []), message);
+      // wildcards that can't match the excluded name
+      ASSERT.equal(verifyLeaf(exclude, dn('leaf'), dnsName('*.other.com')),
+        true);
+      ASSERT.equal(verifyLeaf(exclude, dn('leaf'),
+        dnsName('*.www.example.com')), true);
+      ASSERT.equal(verifyLeaf(exclude, dn('leaf'), dnsName('www.example.com')),
+        true);
+      // permitted subtrees compare wildcards as written
+      var permit = [nameConstraints([[2, 'example.com']])];
+      ASSERT.equal(verifyLeaf(permit, dn('leaf'), dnsName('*.example.com')),
+        true);
+      ASSERT.equal(verifyLeaf(permit, dn('*.example.com'), []), true);
+      ASSERT.equal(getError(function() {
+        verifyLeaf([nameConstraints([[2, 'bank.example.com']])], dn('leaf'),
+          dnsName('*.example.com'));
+      }).message, 'Certificate subject name is not permitted by a name ' +
+        'constraint.');
+    });
+
     it('should check every subjectAltName extension', function() {
       var ca = issue({
         subject: dn('CA'), issuer: rootDn, ca: true, raw: true,
