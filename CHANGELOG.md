@@ -119,6 +119,18 @@ Forge ChangeLog
   - Reported by Aditay Kumar (Aditya Sunny; @adityasunny06help-coder).
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-g43v-85q5-vxpx](https://github.com/digitalbazaar/forge/security/advisories/GHSA-g43v-85q5-vxpx)
+- **HIGH**: X.509 name constraints bypass via wildcard dNSNames.
+  - `pki.verifyCertificateChain()` compared a wildcard dNSName such as
+    `*.example.com` with excluded subtrees as written, so it was accepted
+    under a CA whose excluded subtrees contain `bank.example.com`, although
+    host name matching (RFC 6125, such as Node.js
+    `tls.checkServerIdentity()`) accepts it for `bank.example.com`.
+    Exploitation requires the private key of a name-constrained CA that
+    chains to a trusted root, or a wildcard certificate issued by one. This
+    case was not covered by the fix for GHSA-3cc4-3294-vgjf in 1.4.3.
+  - Reported by Mercury-Redstone Research (@mercury-redstone-research).
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-v534-89xw-5wvm](https://github.com/digitalbazaar/forge/security/advisories/GHSA-v534-89xw-5wvm)
 - **MODERATE**: X.509 name constraints bypass via directoryName string
   types.
   - `pki.verifyCertificateChain()` compared directoryName attribute values
@@ -357,6 +369,16 @@ Forge ChangeLog
     with `..`, in a certificate or in a name constraint base, can't be
     compared and fails verification as unsupported when constraints of its
     type apply.
+- [x509] Reject a dNSName with a wildcard in its left-most label in
+  `pki.verifyCertificateChain()` when the wildcard can match a name in an
+  excluded subtree, and check a commonName with such a wildcard as a host
+  name.
+  - **NOTE**: Any `*` in the left-most label counts as a wildcard that can
+    match any one label, so some partial wildcards such as
+    `www*.example.com` are now rejected under an excluded subtree such as
+    `bank.example.com`. Wildcard commonNames of end-entity certificates
+    without a dNSName subjectAltName are now checked against dNSName
+    constraints.
 
 ## 1.4.4 - 2026-11-22
 
