@@ -105,6 +105,20 @@ Forge ChangeLog
     Victor dos Santos (@Rafaelfurtadovs).
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-6pgf-8pq2-6hv6](https://github.com/digitalbazaar/forge/security/advisories/GHSA-6pgf-8pq2-6hv6)
+- **HIGH**: X.509 name constraints bypass via a trailing dot in host names.
+  - `pki.verifyCertificateChain()` compared host names with name
+    constraints literally, but a trailing dot only marks a fully qualified
+    name: `evil.com.` is the same host as `evil.com`, and host name matching
+    such as Node.js `tls.checkServerIdentity()` treats them as equal. A
+    dNSName such as `evil.com.` or `www.evil.com.`, an rfc822Name such as
+    `a@evil.com.`, a URI host such as `www.evil.com.`, or a commonName
+    checked as a host name was accepted under a CA whose excluded subtrees
+    contain `evil.com`. Exploitation requires the private key of a
+    name-constrained CA that chains to a trusted root. This case was not
+    covered by the fix for GHSA-3cc4-3294-vgjf in 1.4.3.
+  - Reported by Aditay Kumar (Aditya Sunny; @adityasunny06help-coder).
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-g43v-85q5-vxpx](https://github.com/digitalbazaar/forge/security/advisories/GHSA-g43v-85q5-vxpx)
 - **MODERATE**: X.509 name constraints bypass via directoryName string
   types.
   - `pki.verifyCertificateChain()` compared directoryName attribute values
@@ -334,6 +348,15 @@ Forge ChangeLog
 - [pkcs12] Reject PKCS#12 MAC iteration counts above 2^53 - 1, which can't
   be read exactly. A count too long for a JavaScript number was read as
   `Infinity` and key derivation never finished.
+- [x509] Compare host names in dNSName, rfc822Name and URI names, and in
+  name constraint bases, without one trailing dot in
+  `pki.verifyCertificateChain()`. A commonName with one trailing dot is
+  checked as a host name.
+  - **NOTE**: Host names with a trailing dot are now accepted under
+    permitted subtrees that contain them. A host name that is `.` or ends
+    with `..`, in a certificate or in a name constraint base, can't be
+    compared and fails verification as unsupported when constraints of its
+    type apply.
 
 ## 1.4.4 - 2026-11-22
 
