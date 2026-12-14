@@ -1,7 +1,7 @@
 Forge ChangeLog
 ===============
 
-## 1.4.5 - 2026-xx-xx
+## 1.4.5 - 2026-12-13
 
 ### Security
 - **HIGH**: `basicConstraints` bypass via duplicate extensions in
