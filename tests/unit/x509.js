@@ -1551,6 +1551,38 @@ var UTIL = require('../../lib/util');
       ASSERT.ok(issuer.verify(cert));
     });
 
+    it('should verify RSASSA-PSS certificate with saltLength 128', function() {
+      // a saltLength of 128 or more takes more than one DER content byte
+      // openssl req -x509 -newkey rsa:2048 -sha256
+      //   -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:128
+      //   -sigopt rsa_mgf1_md:sha256
+      var certPem =
+        '-----BEGIN CERTIFICATE-----\r\n' +
+        'MIIDhzCCAjqgAwIBAgIUb3mDHb/jIEL+B36k9Zc+99QSkA8wQgYJKoZIhvcNAQEK\r\n' +
+        'MDWgDzANBglghkgBZQMEAgEFAKEcMBoGCSqGSIb3DQEBCDANBglghkgBZQMEAgEF\r\n' +
+        'AKIEAgIAgDAdMRswGQYDVQQDDBJmb3JnZS1wc3Mtc2FsdC0xMjgwIBcNMjYxMjE5\r\n' +
+        'MDIyNDI4WhgPMjEyNjExMjUwMjI0MjhaMB0xGzAZBgNVBAMMEmZvcmdlLXBzcy1z\r\n' +
+        'YWx0LTEyODCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAO5FUS+uHjqZ\r\n' +
+        '4jteerf+ACEH5EDrulo4v3RidB5fGR6ajtjxaZv4qoJDdCkDu6rhClxUyT+PTbtK\r\n' +
+        'Ohl55/rJzX1uuyJy+qBzMFv8NlHjDIFeZDJ9KNwn9aQnyQ/HRf+KVg5a/sb/WmZi\r\n' +
+        'sYQZl5Rb5Fp+S4FqjPIKLI+Un4pxCVYga1eCPF/U0f7qt4Vhgi2Ptmrnutbw8hvD\r\n' +
+        '7Hi0x2m67tHve0yjSkCOxpq0Vb/Cko0WwECPw6JRg+YVaCTsfAcf+Z06eeHu5jAa\r\n' +
+        '+FzUFgFrdVGM3fKkQ/K2nbkuG5XlEJHs77qs2OQ3Rq5+Y8efYMzUyDUGGshh4G0h\r\n' +
+        'wX8zW4xvaHkCAwEAAaNTMFEwHQYDVR0OBBYEFDqDgAP7F2m3HQ0XbVJiRGoxv+PX\r\n' +
+        'MB8GA1UdIwQYMBaAFDqDgAP7F2m3HQ0XbVJiRGoxv+PXMA8GA1UdEwEB/wQFMAMB\r\n' +
+        'Af8wQgYJKoZIhvcNAQEKMDWgDzANBglghkgBZQMEAgEFAKEcMBoGCSqGSIb3DQEB\r\n' +
+        'CDANBglghkgBZQMEAgEFAKIEAgIAgAOCAQEAWrA2W1lnhB7GRoOQSpiEEX6PfSw5\r\n' +
+        '4FoVWiMjqX98L/dq7xL95wSaxyqKy+40C1uSOcY2zMIW75wOJfxx+Jwe8R8CkSK8\r\n' +
+        'API543fqr8XN525vLNLQYPI4ecmJV0AvoY73g9fJryi5LeTcpfB6aLayWsBZsq6a\r\n' +
+        'PAZq9DrVbUrG9FtmqDz9yie4+NAifxLzDsgEWk3+P/tJDQq0cgrtrFe9ElQgAvdp\r\n' +
+        'Qb7gcVe4e0FUWu+JI7ioBrh0fHWRC+PJDtkcYi46Xu3waIwuRE8T1OWu3XHOTLOP\r\n' +
+        'o/7li9smrr7M7Dhb+fd89t6fBCD0YYEQHlygS74PbNpzzG4GpBGgP+FzJw==\r\n' +
+        '-----END CERTIFICATE-----\r\n';
+      var cert = PKI.certificateFromPem(certPem);
+      ASSERT.equal(cert.signatureParameters.saltLength, 128);
+      ASSERT.ok(cert.verify(cert));
+    });
+
     describe('signature scheme of the child certificate', function() {
       // see GHSA-9wg5-mj3p-v49q
       // the padding scheme (PKCS#1 v1.5 or RSASSA-PSS) must come from the
