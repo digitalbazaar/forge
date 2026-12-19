@@ -125,5 +125,30 @@ var PKI = require('../../lib/pki');
       ASSERT.equal(csr.publicKey.n.toString(16).toUpperCase(), 'A454CEB00C6E28928C06189773D6B0EACDC18D15B5E9A0459734B7BFB71655A9D5EF2E200DCAC5915963CEF9C28D103AF0FE01D36FE7E627A248333A2F371774F8C9EC01491D1388EDCF6B8B4BE02EC2CD69E1625882FE8C24E5B1C25741CB91851617ACFB2F1DC7CA1A3194A9AB1F24923CF6512CAA7B29CC316E315CD847E1415DB523BDD9D66086E8C129EDC376A816D03F238C36301489B396B3824911D5235A19BCE84666F7EA9F8292F9B65A5909EFA45F24AB293A79EA632C7D2390BE5A25A513BCA4FF40523684A918A4099EF8E48FFD5BB74734F528CB19165798D10F0713EECEB9DBE2FAA31B68A95397A60DBCB802F491465031AF3091850A6623');
       ASSERT.ok(csr.verify());
     });
+
+    it('should verify RSASSA-PSS request with saltLength 200', function() {
+      // openssl req -new -sha256 -sigopt rsa_padding_mode:pss
+      //   -sigopt rsa_pss_saltlen:200 -sigopt rsa_mgf1_md:sha256
+      var pem =
+        '-----BEGIN CERTIFICATE REQUEST-----\r\n' +
+        'MIICkjCCAUUCAQAwGDEWMBQGA1UEAwwNZm9yZ2UtcHNzLWNzcjCCASIwDQYJKoZI\r\n' +
+        'hvcNAQEBBQADggEPADCCAQoCggEBAO5FUS+uHjqZ4jteerf+ACEH5EDrulo4v3Ri\r\n' +
+        'dB5fGR6ajtjxaZv4qoJDdCkDu6rhClxUyT+PTbtKOhl55/rJzX1uuyJy+qBzMFv8\r\n' +
+        'NlHjDIFeZDJ9KNwn9aQnyQ/HRf+KVg5a/sb/WmZisYQZl5Rb5Fp+S4FqjPIKLI+U\r\n' +
+        'n4pxCVYga1eCPF/U0f7qt4Vhgi2Ptmrnutbw8hvD7Hi0x2m67tHve0yjSkCOxpq0\r\n' +
+        'Vb/Cko0WwECPw6JRg+YVaCTsfAcf+Z06eeHu5jAa+FzUFgFrdVGM3fKkQ/K2nbku\r\n' +
+        'G5XlEJHs77qs2OQ3Rq5+Y8efYMzUyDUGGshh4G0hwX8zW4xvaHkCAwEAAaAAMEIG\r\n' +
+        'CSqGSIb3DQEBCjA1oA8wDQYJYIZIAWUDBAIBBQChHDAaBgkqhkiG9w0BAQgwDQYJ\r\n' +
+        'YIZIAWUDBAIBBQCiBAICAMgDggEBAJuvBnYqwAC9zZTST0nY7uidn8a+estckj7y\r\n' +
+        'zo5WprC4flwFGjXkWNkU9pjBF0+mYAlYzYJg9Mf1PTFcBf7IFMSNtza78/JwZJmC\r\n' +
+        'LPVxur9zvwkzfbSyToJtSOwALmF3Ne9+lNsndMgMebuBRR5bZUN4AHA93DODXsbd\r\n' +
+        'nRDYL3rTPMTrykJ/v+KFmxVMvK5Rc6sbut6BCOBn1y4a8CXF210RySGaoAxJOY+7\r\n' +
+        'vBwzqNmekgZOqUN7s29Y2Hnj6dt1kEgmN7rLPVE2aNggQbk5dsXbFz7S3xMuiz3M\r\n' +
+        '7U6yiOcBfJU8N8hWqPAjASXP8Lm4vVY2YrttgYgJrmFgQFmEPPk=\r\n' +
+        '-----END CERTIFICATE REQUEST-----\r\n';
+      var csr = PKI.certificationRequestFromPem(pem);
+      ASSERT.equal(csr.signatureParameters.saltLength, 200);
+      ASSERT.ok(csr.verify());
+    });
   });
 })();
