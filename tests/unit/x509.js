@@ -538,6 +538,43 @@ var UTIL = require('../../lib/util');
       });
     });
 
+    it('should reject a certificate with serial number zero', function() {
+      var keys = {
+        privateKey: PKI.privateKeyFromPem(_pem.privateKey),
+        publicKey: PKI.publicKeyFromPem(_pem.publicKey)
+      };
+      var attrs = [{
+        name: 'commonName',
+        value: 'example.org'
+      }];
+      [{serial: '00', ok: false}, {serial: '0000', ok: false},
+        {serial: '01', ok: true}].forEach(function(t) {
+        var cert = createCertificate({
+          publicKey: keys.publicKey,
+          signingKey: keys.privateKey,
+          serialNumber: t.serial,
+          subject: attrs,
+          issuer: attrs,
+          isCA: true
+        });
+        cert = PKI.certificateFromPem(PKI.certificateToPem(cert));
+        var caStore = PKI.createCaStore();
+        caStore.addCertificate(cert);
+        var result;
+        try {
+          result = PKI.verifyCertificateChain(caStore, [cert]);
+        } catch(e) {
+          result = e;
+        }
+        if(t.ok) {
+          ASSERT.strictEqual(result, true);
+        } else {
+          ASSERT.notStrictEqual(result, true);
+          ASSERT.equal(result.error, PKI.certificateError.bad_certificate);
+        }
+      });
+    });
+
     it('should generate a certificate with postalCode attribute', function() {
       var keys = {
         privateKey: PKI.privateKeyFromPem(_pem.privateKey),
