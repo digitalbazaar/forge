@@ -2059,6 +2059,77 @@ var UTIL = require('../../lib/util');
     });
   });
 
+  describe('names with characters above 0xFF', function() {
+    // see GHSA-v27q-xm59-5w47 and PoC in /tests/pocs/
+    var privateKey = PKI.privateKeyFromPem(_pem.privateKey);
+    var publicKey = PKI.publicKeyFromPem(_pem.publicKey);
+
+    // returns the certificate after a round trip through PEM
+    function _issue(attr, extensions) {
+      var cert = PKI.createCertificate();
+      cert.publicKey = publicKey;
+      cert.setSubject([attr]);
+      cert.setIssuer([attr]);
+      cert.setExtensions(extensions || []);
+      cert.sign(privateKey, MD.sha256.create());
+      cert = PKI.certificateFromPem(PKI.certificateToPem(cert));
+      ASSERT.ok(cert.verify(cert));
+      return cert;
+    }
+
+    function _commonName(value, type) {
+      var attr = {name: 'commonName', value: value};
+      if(type !== undefined) {
+        attr.valueTagClass = type;
+      }
+      return _issue(attr).subject.getField('CN');
+    }
+
+    it('should encode a subject and issuer as UTF8Strings', function() {
+      // this was signed as 'admin'
+      [undefined, ASN1.Type.PRINTABLESTRING, ASN1.Type.UTF8].forEach(
+        function(type) {
+          var cn = _commonName('adm\u0169n', type);
+          ASSERT.equal(cn.valueTagClass, ASN1.Type.UTF8);
+          ASSERT.equal(UTIL.decodeUtf8(cn.value), 'adm\u0169n');
+        });
+    });
+
+    it('should not change the encoding of other names', function() {
+      var cn = _commonName('admin');
+      ASSERT.equal(cn.valueTagClass, ASN1.Type.PRINTABLESTRING);
+      ASSERT.equal(cn.value, 'admin');
+      cn = _commonName('adm\u00e9n');
+      ASSERT.equal(cn.valueTagClass, ASN1.Type.PRINTABLESTRING);
+      ASSERT.equal(cn.value, 'adm\u00e9n');
+      cn = _commonName('adm\u0169n', ASN1.Type.BMPSTRING);
+      ASSERT.equal(cn.valueTagClass, ASN1.Type.BMPSTRING);
+      ASSERT.equal(cn.value, 'adm\u0169n');
+    });
+
+    it('should encode alternative names as UTF-8', function() {
+      var altNames = [
+        {type: 2, value: 'adm\u0169n.test'},
+        {type: 6, value: 'https://adm\u0169n.test/'},
+        {type: 2, value: 'admin.test'},
+        {type: 7, ip: '127.0.0.1'}
+      ];
+      ['subjectAltName', 'issuerAltName'].forEach(function(name) {
+        var parsed = _issue({name: 'commonName', value: 'a'},
+          [{name: name, altNames: altNames}]).getExtension(name).altNames;
+        ASSERT.equal(parsed[0].value, 'adm\xc5\xa9n.test');
+        ASSERT.equal(parsed[1].value, 'https://adm\xc5\xa9n.test/');
+        ASSERT.equal(parsed[2].value, 'admin.test');
+        ASSERT.equal(parsed[3].ip, '127.0.0.1');
+      });
+
+      var ext = _issue({name: 'commonName', value: 'a'}, [{
+        name: 'cRLDistributionPoints', altNames: [altNames[1]]
+      }]).getExtension('cRLDistributionPoints');
+      ASSERT.ok(ext.value.indexOf('https://adm\xc5\xa9n.test/') !== -1);
+    });
+  });
+
   describe('nameConstraints', function() {
     var keys = {
       privateKey: PKI.privateKeyFromPem(_pem.privateKey),
