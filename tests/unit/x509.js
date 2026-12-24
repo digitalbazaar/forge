@@ -2468,6 +2468,68 @@ var UTIL = require('../../lib/util');
     });
   });
 
+  describe('unused bits of flags', function() {
+    // see issue #1177
+    // gets an extension of a parsed certificate with the given value
+    function _parse(name, hex) {
+      var cert = PKI.createCertificate();
+      cert.publicKey = PKI.publicKeyFromPem(_pem.publicKey);
+      cert.setSubject([{name: 'commonName', value: 'a'}]);
+      cert.setIssuer([{name: 'commonName', value: 'a'}]);
+      cert.setExtensions([{id: PKI.oids[name], value: UTIL.hexToBytes(hex)}]);
+      cert.sign(PKI.privateKeyFromPem(_pem.privateKey), MD.sha256.create());
+      return PKI.certificateFromPem(
+        PKI.certificateToPem(cert)).getExtension(name);
+    }
+
+    function _getFlags(name, hex) {
+      var ext = _parse(name, hex);
+      return Object.keys(ext).filter(function(key) {
+        return ext[key] === true;
+      }).join();
+    }
+
+    it('should ignore unused bits of keyUsage', function() {
+      ASSERT.equal(_getFlags('keyUsage', '030207ff'), 'digitalSignature');
+      ASSERT.equal(_getFlags('keyUsage', '030206c0'),
+        'digitalSignature,nonRepudiation');
+      ASSERT.equal(_getFlags('keyUsage', '03020204'), 'keyCertSign');
+      ASSERT.equal(_getFlags('keyUsage', '03020304'), '');
+      ASSERT.equal(_getFlags('keyUsage', '03020106'), 'keyCertSign,cRLSign');
+      // only the last byte has unused bits
+      ASSERT.equal(_getFlags('keyUsage', '0303070480'),
+        'keyCertSign,decipherOnly');
+      ASSERT.equal(_getFlags('keyUsage', '030307047f'), 'keyCertSign');
+      // no flags, and an invalid number of unused bits
+      ASSERT.equal(_getFlags('keyUsage', '030100'), '');
+      ASSERT.equal(_getFlags('keyUsage', '030208ff'), '');
+      // not a BIT STRING
+      ASSERT.equal(_getFlags('keyUsage', '83020080'), '');
+      ASSERT.equal(_getFlags('keyUsage', '04020080'), '');
+    });
+
+    it('should ignore unused bits of nsCertType', function() {
+      ASSERT.equal(_getFlags('nsCertType', '030206ff'), 'client,server');
+      ASSERT.equal(_getFlags('nsCertType', '03020204'), 'sslCA');
+    });
+
+    it('should not let a CA use an unused keyCertSign bit', function() {
+      var error = PKI.certificateError.bad_certificate;
+      function _verify(hex) {
+        return verifyBasicConstraintsChain([[
+          {name: 'basicConstraints', cA: true},
+          {id: PKI.oids.keyUsage, value: UTIL.hexToBytes(hex)}
+        ]]);
+      }
+      ASSERT.equal(_verify('03020204'), true);
+      ASSERT.throws(function() {
+        _verify('030207ff');
+      }, function(e) {
+        return e.error === error;
+      });
+    });
+  });
+
   describe('invalid validity dates', function() {
     // see issue #1177
     // creates a self-signed certificate with the given ASN.1 dates
@@ -2512,6 +2574,9 @@ var UTIL = require('../../lib/util');
       ASSERT.equal(_verify('Z', '20990101000000Z'), error);
       ASSERT.equal(_verify('200101000000Z', 'Zulu'), error);
       ASSERT.equal(_verify('200101000000Z', 'notatimeZ'), error);
+      // out of range
+      ASSERT.equal(_verify('200101000000Z', '20991301000000Z'), error);
+      ASSERT.equal(_verify('200230000000Z', '20990101000000Z'), error);
       // not checked if validity checks are disabled
       ASSERT.equal(
         _verify('200101000000Z', 'Z', {validityCheckDate: null}), true);
