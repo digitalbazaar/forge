@@ -542,6 +542,95 @@ var UTIL = require('../../lib/util');
       ASSERT.ok(p12, 'pkcs12FromAsn1 should return an object');
       ASSERT.ok(Array.isArray(p12.safeContents), 'safeContents should exist');
     });
+
+    describe('GHSA-gf9w-p28v-g2cc OCTET STRING checks', function() {
+      // see GHSA-gf9w-p28v-g2cc and PoC in /tests/pocs/
+      function _create(type, constructed, value) {
+        return ASN1.create(
+          ASN1.Class.UNIVERSAL, type, constructed, value);
+      }
+
+      function _explicit(value) {
+        return ASN1.create(ASN1.Class.CONTEXT_SPECIFIC, 0, true, [value]);
+      }
+
+      function _oid(name) {
+        return _create(ASN1.Type.OID, false,
+          ASN1.oidToDer(PKI.oids[name]).getBytes());
+      }
+
+      function _octets(value) {
+        return _create(ASN1.Type.OCTETSTRING, false, value);
+      }
+
+      // parses a PFX without a MAC and with the given Data content
+      function _parse(content) {
+        var pfx = _create(ASN1.Type.SEQUENCE, true, [
+          _create(ASN1.Type.INTEGER, false, '\x03'),
+          _create(ASN1.Type.SEQUENCE, true, [_oid('data'), _explicit(content)])
+        ]);
+        return PKCS12.pkcs12FromAsn1(
+          ASN1.fromDer(ASN1.toDer(pfx).getBytes()), false);
+      }
+
+      function _parseChunks(chunks) {
+        return _parse(_create(ASN1.Type.OCTETSTRING, true, chunks));
+      }
+
+      // parses a PFX with a certificate bag with the given value
+      function _parseCertBag(certValue) {
+        var safeContents = _create(ASN1.Type.SEQUENCE, true, [
+          _create(ASN1.Type.SEQUENCE, true, [
+            _oid('certBag'),
+            _explicit(_create(ASN1.Type.SEQUENCE, true, [
+              _oid('x509Certificate'), _explicit(certValue)
+            ]))
+          ])
+        ]);
+        var authSafe = _create(ASN1.Type.SEQUENCE, true, [
+          _create(ASN1.Type.SEQUENCE, true, [
+            _oid('data'),
+            _explicit(_octets(ASN1.toDer(safeContents).getBytes()))
+          ])
+        ]);
+        return _parse(_octets(ASN1.toDer(authSafe).getBytes()));
+      }
+
+      it('should import chunked data', function() {
+        // an empty AuthenticatedSafe in two chunks
+        var p12 = _parseChunks([_octets('\x30'), _octets('\x00')]);
+        ASSERT.equal(p12.safeContents.length, 0);
+      });
+
+      it('should reject chunks that are not OCTET STRINGs', function() {
+        [
+          _create(ASN1.Type.BMPSTRING, false, '\x30\x00'),
+          _create(ASN1.Type.BMPSTRING, false, '\u0130\x00'),
+          _create(ASN1.Type.UTF8, false, '\x30\x00'),
+          ASN1.create(
+            ASN1.Class.CONTEXT_SPECIFIC, ASN1.Type.OCTETSTRING, false,
+            '\x30\x00'),
+          _create(ASN1.Type.OCTETSTRING, true, [_octets('\x30\x00')])
+        ].forEach(function(chunk) {
+          ASSERT.throws(function() {
+            _parseChunks([chunk]);
+          }, /PKCS#7 Data chunk is not an OCTET STRING/);
+        });
+      });
+
+      it('should reject a certificate that is not an OCTET STRING', function() {
+        // not an X.509 certificate, so the bag has its ASN.1 instead
+        var p12 = _parseCertBag(_octets('\x05\x00'));
+        ASSERT.equal(
+          p12.safeContents[0].safeBags[0].asn1.type, ASN1.Type.NULL);
+
+        [ASN1.Type.BMPSTRING, ASN1.Type.UTF8].forEach(function(type) {
+          ASSERT.throws(function() {
+            _parseCertBag(_create(type, false, '\x05\x00'));
+          }, /Cannot read PKCS#12 CertBag/);
+        });
+      });
+    });
   });
 
   _data = {

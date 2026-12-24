@@ -1965,6 +1965,98 @@ var UTIL = require('../../lib/util');
         {name: 'subjectAltName', altNames: [{type: 2, value: 'a.com'}]}
       ]), true);
     });
+
+    describe('GHSA-gf9w-p28v-g2cc type checks', function() {
+      // see GHSA-gf9w-p28v-g2cc and PoC in /tests/pocs/
+      function _create(type, constructed, value) {
+        return ASN1.create(
+          ASN1.Class.UNIVERSAL, type, constructed, value);
+      }
+
+      // parses an extension with the given values after its OID
+      function _parseExtension(values) {
+        var ext = _create(ASN1.Type.SEQUENCE, true, [
+          _create(ASN1.Type.OID, false, ASN1.oidToDer('1.2.3.4').getBytes())
+        ].concat(values));
+        return PKI.certificateExtensionFromAsn1(
+          ASN1.fromDer(ASN1.toDer(ext).getBytes()));
+      }
+
+      it('should only accept an OCTET STRING extension value', function() {
+        var critical = _create(ASN1.Type.BOOLEAN, false, '\xff');
+        var value = _create(ASN1.Type.OCTETSTRING, false, '\x05\x00');
+
+        var ext = _parseExtension([value]);
+        ASSERT.equal(ext.critical, false);
+        ASSERT.equal(ext.value, '\x05\x00');
+        ext = _parseExtension([critical, value]);
+        ASSERT.equal(ext.critical, true);
+        ASSERT.equal(ext.value, '\x05\x00');
+
+        var invalid = [
+          [],
+          [_create(ASN1.Type.BMPSTRING, false, '\x05\x00')],
+          [_create(ASN1.Type.BMPSTRING, false, '\u0105\x00')],
+          [_create(ASN1.Type.UTF8, false, '\x05\x00')],
+          [ASN1.create(
+            ASN1.Class.CONTEXT_SPECIFIC, ASN1.Type.OCTETSTRING, false,
+            '\x05\x00')],
+          [_create(ASN1.Type.OCTETSTRING, true, [value])]
+        ];
+        invalid.forEach(function(values) {
+          ASSERT.throws(function() {
+            _parseExtension([critical].concat(values));
+          }, /Extension value is not an OCTET STRING/);
+          if(values.length > 0) {
+            ASSERT.throws(function() {
+              _parseExtension(values);
+            }, /Extension value is not an OCTET STRING/);
+          }
+        });
+      });
+
+      it('should check the types of RSASSA-PSS parameters', function() {
+        // parses a certificate after changing its RSASSA-PSS parameters
+        function _parse(change) {
+          var cert = PKI.createCertificate();
+          cert.publicKey = PKI.publicKeyFromPem(_pem.publicKey);
+          cert.setSubject([{name: 'commonName', value: 'a'}]);
+          cert.setIssuer([{name: 'commonName', value: 'a'}]);
+          cert.signatureOid = cert.siginfo.algorithmOid =
+            PKI.oids['RSASSA-PSS'];
+          cert.signatureParameters = cert.siginfo.parameters = {
+            hash: {algorithmOid: PKI.oids.sha256},
+            mgf: {
+              algorithmOid: PKI.oids.mgf1,
+              hash: {algorithmOid: PKI.oids.sha256}
+            },
+            saltLength: 32
+          };
+          cert.signature = 'signature';
+          var obj = PKI.certificateToAsn1(cert);
+          change(obj.value[1].value[1].value);
+          return PKI.certificateFromAsn1(
+            ASN1.fromDer(ASN1.toDer(obj).getBytes()));
+        }
+
+        var cert = _parse(function() {});
+        ASSERT.equal(
+          cert.signatureParameters.hash.algorithmOid, PKI.oids.sha256);
+        ASSERT.equal(cert.signatureParameters.saltLength, 32);
+
+        // parameters with other types are not read, so the defaults are used
+        cert = _parse(function(params) {
+          params[0].value[0].type = ASN1.Type.SET;
+          params[1].value[0].type = ASN1.Type.SET;
+          params[2].value[0].type = ASN1.Type.BMPSTRING;
+        });
+        ASSERT.equal(
+          cert.signatureParameters.hash.algorithmOid, PKI.oids.sha1);
+        ASSERT.equal(
+          cert.signatureParameters.mgf.hash.algorithmOid, PKI.oids.sha1);
+        ASSERT.equal(cert.signatureParameters.saltLength, 20);
+      });
+    });
   });
 
   describe('nameConstraints', function() {
