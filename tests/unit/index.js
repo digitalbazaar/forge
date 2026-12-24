@@ -24,5 +24,6 @@ require('./des');
 require('./pkcs7');
 require('./pkcs12');
 require('./tls');
+require('./http');
 require('./ssh');
 require('../security');

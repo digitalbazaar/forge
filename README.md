@@ -329,12 +329,24 @@ var client = forge.tls.createConnection({
     forge.tls.CipherSuites.TLS_RSA_WITH_AES_256_CBC_SHA],
   virtualHost: 'example.com',
   verify: function(connection, verified, depth, certs) {
-    if(depth === 0) {
-      var cn = certs[0].subject.getField('CN').value;
-      if(cn !== 'example.com') {
+    // forge doesn't check the host name; keep any error in `verified`
+    if(verified === true && depth === 0) {
+      // use the DNS names in subjectAltName, and the common name only if
+      // there are none (this example doesn't support wildcards)
+      var san = certs[0].getExtension({id: '2.5.29.17'});
+      var names = (san && san.altNames || []).filter(function(altName) {
+        return altName.type === 2;
+      });
+      if(names.length === 0) {
+        names = [certs[0].subject.getField('CN')];
+      }
+      var matches = names.some(function(name) {
+        return name && name.value === 'example.com';
+      });
+      if(!matches) {
         verified = {
           alert: forge.tls.Alert.Description.bad_certificate,
-          message: 'Certificate common name does not match hostname.'
+          message: 'Certificate name does not match hostname.'
         };
       }
     }
