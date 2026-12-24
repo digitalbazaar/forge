@@ -82,6 +82,18 @@ Forge ChangeLog
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-gf9w-p28v-g2cc](https://github.com/digitalbazaar/forge/security/advisories/GHSA-gf9w-p28v-g2cc)
   - Anthropic ID: [ANT-2026-MDASD9W3](https://red.anthropic.com/2026/cvd/findings/ANT-2026-MDASD9W3)
+- **MODERATE**: Certificates can be issued for a different name if a name has
+  characters above 0xFF.
+  - Only the low byte of such a character was written for subject and issuer
+    values without a `valueTagClass`, and for alternative names. For example,
+    a certificate for "adm\u0169n" was issued for "admin". An application
+    that checks requested names before it issues certificates with node-forge
+    could sign a name that it would have refused.
+  - Reported by Stephan Lipp (@sphl, Ada Logics), found with Anthropic's
+    Claude.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-v27q-xm59-5w47](https://github.com/digitalbazaar/forge/security/advisories/GHSA-v27q-xm59-5w47)
+  - Anthropic ID: [ANT-2026-TPZ13JW4](https://red.anthropic.com/2026/cvd/findings/ANT-2026-TPZ13JW4)
 
 ### Fixed
 - [x509] Scan host names only once when checking wildcards against name
@@ -103,6 +115,9 @@ Forge ChangeLog
 - [x509] Require certificate and CSR extension values to be OCTET STRINGs.
 - [x509] Check the ASN.1 types of RSASSA-PSS parameters. A parameter with
   another type is now treated as absent.
+- [x509] Encode subject and issuer values with characters above 0xFF as
+  UTF8Strings, unless they are BMPStrings. Encode such characters in
+  alternative names and CRL distribution points as UTF-8.
 
 ## 1.4.5 - 2026-12-13
 
