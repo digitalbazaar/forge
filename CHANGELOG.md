@@ -40,6 +40,18 @@ Forge ChangeLog
   - Reported by @iamatownboy, @Torch4084 and @m0nk3ygod.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-j9p8-jr9h-jf4f](https://github.com/digitalbazaar/forge/security/advisories/GHSA-j9p8-jr9h-jf4f)
+- **LOW**: Certificates can be changed without invalidating their signature
+  through another encoding.
+  - `cert.verify()` and `pki.verifyCertificateChain()` hashed a DER encoding
+    of the parsed certificate instead of the received bytes, and did not
+    compare its two signature algorithm fields. Without any key, a certificate
+    could be changed to have the serial number 0005 instead of 05, or
+    different bytes, and still verify. An application that finds revoked
+    certificates by `serialNumber` or fingerprint could miss it. The names,
+    key and extensions of a certificate could not be changed.
+  - Reported by @inanna-malick and Bhabani Sankar Das (@007bsd).
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-4f24-j528-49r3](https://github.com/digitalbazaar/forge/security/advisories/GHSA-4f24-j528-49r3)
 
 ### Fixed
 - [http] Check the host of a URL against the DNS names in subjectAltName, with
@@ -63,6 +75,16 @@ Forge ChangeLog
 - [x509] Count each attribute of a directoryName subtree for the limit on name
   constraint checks. An untrusted chain of 3.7 MB with long directory names
   could block `pki.verifyCertificateChain()` for 27 seconds.
+- [x509] Verify the signatures of certificates and certification requests
+  over the received bytes.
+  - **NOTE**: Certificates and requests that were changed to another encoding
+    after they were signed, for example with non-minimal lengths, fail to
+    verify now. If they were signed that way, they now verify.
+- [x509] Reject the signature of a certificate if its `signatureAlgorithm` and
+  `signature` fields differ, as required by RFC 5280.
+  `cert.siginfo.algorithmsDiffer` is `true` for such a certificate.
+- [asn1] Keep the received bytes of a SEQUENCE in `asn1.fromDer()`, in the
+  property `receivedBytes`. The property is not enumerable.
 
 ## 1.4.6 - 2026-12-26
 

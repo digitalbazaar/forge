@@ -2163,6 +2163,142 @@ var UTIL = require('../../lib/util');
     });
   });
 
+  describe('signed bytes', function() {
+    // see GHSA-4f24-j528-49r3 and PoC in /tests/pocs/
+    var privateKey = PKI.privateKeyFromPem(_pem.privateKey);
+    var ca = _create('01', 'ca');
+    var leaf = _create('05', 'leaf');
+    var store = PKI.createCaStore([ca]);
+
+    function _create(serialNumber, name) {
+      var cert = PKI.createCertificate();
+      cert.publicKey = PKI.publicKeyFromPem(_pem.publicKey);
+      cert.serialNumber = serialNumber;
+      cert.validity.notBefore = new Date(Date.UTC(2020, 0, 1));
+      cert.validity.notAfter = new Date(Date.UTC(2049, 0, 1));
+      cert.setSubject([{name: 'commonName', value: name}]);
+      cert.setIssuer([{name: 'commonName', value: 'ca'}]);
+      cert.setExtensions([{name: 'basicConstraints', cA: name === 'ca'}]);
+      cert.sign(privateKey, MD.sha256.create());
+      return PKI.certificateFromPem(PKI.certificateToPem(cert));
+    }
+
+    function _toDer(obj) {
+      return ASN1.toDer(obj).getBytes();
+    }
+
+    // a SEQUENCE with a two byte length
+    function _sequence(der) {
+      return '\x30\x82' +
+        String.fromCharCode(der.length >> 8, der.length & 0xFF) + der;
+    }
+
+    // replaces parts of the DER of the leaf, optionally with a new signature
+    function _edit(tbsEdits, algorithm, sign) {
+      var parts = PKI.certificateToAsn1(leaf).value;
+      var tbs = _sequence(parts[0].value.map(function(obj, i) {
+        return i in tbsEdits ? tbsEdits[i] : _toDer(obj);
+      }).join(''));
+      var signature = _toDer(parts[2]);
+      if(sign) {
+        var md = MD.sha256.create();
+        md.update(tbs);
+        signature = _toDer(ASN1.create(
+          ASN1.Class.UNIVERSAL, ASN1.Type.BITSTRING, false,
+          '\x00' + privateKey.sign(md)));
+      }
+      return _sequence(tbs + (algorithm || _toDer(parts[1])) + signature);
+    }
+
+    // verifies a certificate with and without a hash from when it was parsed
+    function _verify(der, options) {
+      var results = [false, true].map(function(computeHash) {
+        var cert = PKI.certificateFromAsn1(
+          ASN1.fromDer(der, options), computeHash);
+        var verified = ca.verify(cert);
+        try {
+          ASSERT.equal(PKI.verifyCertificateChain(store, [cert]), verified);
+        } catch(e) {
+          ASSERT.equal(e.error, PKI.certificateError.bad_certificate);
+          ASSERT.equal(verified, false);
+        }
+        return verified;
+      });
+      ASSERT.equal(results[0], results[1]);
+      return results[0];
+    }
+
+    it('should reject certificates encoded in another way', function() {
+      ASSERT.equal(_verify(_edit({})), true);
+      [
+        // version 2 as 0002
+        {0: '\xa0\x04\x02\x02\x00\x02'},
+        // serial number 05 as 0005 and 000005
+        {1: '\x02\x02\x00\x05'},
+        {1: '\x02\x03\x00\x00\x05'},
+        // length 1 as 81 01
+        {1: '\x02\x81\x01\x05'}
+      ].forEach(function(edits) {
+        ASSERT.equal(_verify(_edit(edits)), false);
+        ASSERT.equal(_verify(_edit(edits), {strict: false}), false);
+      });
+      // indefinite length subject
+      var subject = _toDer(PKI.certificateToAsn1(leaf).value[0].value[5]);
+      subject = '\x30\x80' + subject.slice(2) + '\x00\x00';
+      ASSERT.equal(_verify(_edit({5: subject})), false);
+    });
+
+    it('should accept signatures of the received bytes', function() {
+      ASSERT.equal(
+        _verify(_edit({1: '\x02\x02\x00\x05'}, null, true)), true);
+      ASSERT.equal(
+        _verify(_edit({1: '\x02\x81\x01\x05'}, null, true)), true);
+    });
+
+    it('should use the changed values of ASN.1 objects', function() {
+      var obj = ASN1.fromDer(_toDer(PKI.certificateToAsn1(leaf)));
+      obj.value[0].value[1].value = '\x06';
+      var cert = PKI.certificateFromAsn1(obj);
+      ASSERT.equal(cert.serialNumber, '06');
+      ASSERT.equal(ca.verify(cert), false);
+
+      // changed and signed again
+      var md = MD.sha256.create();
+      md.update(_toDer(obj.value[0]));
+      obj.value[2].bitStringContents = '\x00' + privateKey.sign(md);
+      ASSERT.equal(ca.verify(PKI.certificateFromAsn1(obj)), true);
+    });
+
+    it('should reject different signature algorithms', function() {
+      function _algorithm(oid, params) {
+        return _toDer(ASN1.create(
+          ASN1.Class.UNIVERSAL, ASN1.Type.SEQUENCE, true, [
+            ASN1.create(ASN1.Class.UNIVERSAL, ASN1.Type.OID, false,
+              ASN1.oidToDer(PKI.oids[oid]).getBytes())
+          ].concat(params)));
+      }
+      var NULL = ASN1.create(ASN1.Class.UNIVERSAL, ASN1.Type.NULL, false, '');
+      var other = ASN1.create(
+        ASN1.Class.UNIVERSAL, ASN1.Type.OCTETSTRING, false, 'a');
+      ASSERT.equal(_verify(_edit(
+        {}, _algorithm('sha256WithRSAEncryption', [NULL]))), true);
+      ASSERT.equal(_verify(_edit(
+        {}, _algorithm('sha256WithRSAEncryption', [other]))), false);
+      ASSERT.equal(_verify(_edit(
+        {}, _algorithm('sha256WithRSAEncryption', []))), false);
+      // signed, but for another algorithm
+      ASSERT.equal(_verify(_edit(
+        {2: _algorithm('sha1WithRSAEncryption', [NULL])}, null, true)), false);
+
+      // a new signature sets both
+      var cert = PKI.certificateFromAsn1(ASN1.fromDer(_edit(
+        {}, _algorithm('sha256WithRSAEncryption', [other]))));
+      ASSERT.equal(cert.siginfo.algorithmsDiffer, true);
+      cert.sign(privateKey, MD.sha256.create());
+      ASSERT.equal(ca.verify(cert), true);
+    });
+  });
+
   describe('deprecated extensions', function() {
     // see GHSA-h8ww-46r2-w2qh
     var NULL = '\x05\x00';
