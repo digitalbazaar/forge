@@ -52,6 +52,20 @@ Forge ChangeLog
   - Reported by @inanna-malick and Bhabani Sankar Das (@007bsd).
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-4f24-j528-49r3](https://github.com/digitalbazaar/forge/security/advisories/GHSA-4f24-j528-49r3)
+- **LOW**: PEM messages can be read differently than by other parsers.
+  - `pem.decode()` could take the first message of a PEM string for the
+    headers of a later one if a blank line follows it, and skipped a message
+    that has no END line before the next BEGIN line, or that has an invalid
+    character, such as a control character at the end of a line. In these
+    cases it returned a later message, while OpenSSL and Node.js read the
+    first one. An application that checks a certificate or CSR with node-forge
+    and then passes the same PEM string, not the parsed object, to another
+    parser can be made to use a certificate or CSR that was not checked.
+  - Reported by Stephan Lipp (@sphl, Ada Logics), found with Anthropic's
+    Claude.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-2c5r-wgj8-9fr5](https://github.com/digitalbazaar/forge/security/advisories/GHSA-2c5r-wgj8-9fr5)
+  - Anthropic ID: [ANT-2026-9GC21KRQ](https://red.anthropic.com/2026/cvd/findings/ANT-2026-9GC21KRQ)
 
 ### Fixed
 - [http] Check the host of a URL against the DNS names in subjectAltName, with
@@ -85,6 +99,12 @@ Forge ChangeLog
   `cert.siginfo.algorithmsDiffer` is `true` for such a certificate.
 - [asn1] Keep the received bytes of a SEQUENCE in `asn1.fromDer()`, in the
   property `receivedBytes`. The property is not enumerable.
+- [pem] End a PEM message at its first matching END line in `pem.decode()`, and
+  reject a BEGIN line that follows another one with no END line between them,
+  and a message with an invalid character.
+  - **NOTE**: A string with a truncated message followed by another message, or
+    with a malformed message, is now an error. Previously such a message was
+    skipped.
 
 ## 1.4.6 - 2026-12-26
 
