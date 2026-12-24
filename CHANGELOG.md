@@ -136,6 +136,8 @@ Forge ChangeLog
 - [x509] Read RSASSA-PSS salt lengths of 128 or more correctly. Valid
   signatures of certificates and certification requests with such a salt length
   failed to verify.
+- [x509] Reject certificates with validity dates that can't be parsed in
+  `pki.verifyCertificateChain()`. Such dates were ignored.
 
 ## 1.4.5 - 2026-12-13
 

@@ -2215,6 +2215,63 @@ var UTIL = require('../../lib/util');
     });
   });
 
+  describe('invalid validity dates', function() {
+    // see issue #1177
+    // creates a self-signed certificate with the given ASN.1 dates
+    function _verify(notBefore, notAfter, options) {
+      var privateKey = PKI.privateKeyFromPem(_pem.privateKey);
+      var cert = PKI.createCertificate();
+      cert.publicKey = PKI.publicKeyFromPem(_pem.publicKey);
+      cert.setSubject([{name: 'commonName', value: 'a'}]);
+      cert.setIssuer([{name: 'commonName', value: 'a'}]);
+      cert.sign(privateKey, MD.sha256.create());
+      var obj = PKI.certificateToAsn1(cert);
+      var tbs = obj.value[0];
+      var dates = [notBefore, notAfter];
+      for(var i = 0; i < tbs.value.length; ++i) {
+        var validity = tbs.value[i].value;
+        if(validity.length === 2 &&
+          validity[0].type === ASN1.Type.UTCTIME) {
+          for(var j = 0; j < 2; ++j) {
+            validity[j] = ASN1.create(ASN1.Class.UNIVERSAL,
+              dates[j].length > 13 || dates[j] === 'Zulu' ?
+                ASN1.Type.GENERALIZEDTIME : ASN1.Type.UTCTIME,
+              false, dates[j]);
+          }
+        }
+      }
+      var md = MD.sha256.create();
+      md.update(ASN1.toDer(tbs).getBytes());
+      obj.value[2].value = '\x00' + privateKey.sign(md);
+      cert = PKI.certificateFromAsn1(
+        ASN1.fromDer(ASN1.toDer(obj).getBytes()));
+      try {
+        return PKI.verifyCertificateChain(
+          PKI.createCaStore([cert]), [cert], options);
+      } catch(e) {
+        return e.error;
+      }
+    }
+
+    it('should reject dates that can not be parsed', function() {
+      var error = PKI.certificateError.bad_certificate;
+      ASSERT.equal(_verify('200101000000Z', 'Z'), error);
+      ASSERT.equal(_verify('Z', '20990101000000Z'), error);
+      ASSERT.equal(_verify('200101000000Z', 'Zulu'), error);
+      ASSERT.equal(_verify('200101000000Z', 'notatimeZ'), error);
+      // not checked if validity checks are disabled
+      ASSERT.equal(
+        _verify('200101000000Z', 'Z', {validityCheckDate: null}), true);
+    });
+
+    it('should accept other dates', function() {
+      ASSERT.equal(_verify('200101000000Z', '20990101000000Z'), true);
+      ASSERT.equal(_verify('2001010000Z', '99991231235959Z'), true);
+      ASSERT.equal(_verify('200101000000Z', '210101000000Z'),
+        PKI.certificateError.certificate_expired);
+    });
+  });
+
   describe('nameConstraints', function() {
     var keys = {
       privateKey: PKI.privateKeyFromPem(_pem.privateKey),
