@@ -15,10 +15,28 @@ Forge ChangeLog
   - Reported by @manus-pi.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-54mv-5qqw-jjmg](https://github.com/digitalbazaar/forge/security/advisories/GHSA-54mv-5qqw-jjmg)
+- **HIGH**: TLS certificate verification bypass when replies are processed
+  synchronously.
+  - When a TLS connection refused the certificate of its peer, it sent the
+    fatal alert before it was marked as failed. If the `tlsDataReady` handler
+    passes the reply of the peer to `process()` before it returns, a server
+    that ignores the alert could complete the handshake, exchange application
+    data, and have its session cached. Later connections that use the same
+    session cache could then resume that session without verifying a
+    certificate, even if they process replies asynchronously. Connections
+    over `net.Socket`, as in the README, are not affected by themselves.
+  - Reported by Stephan Lipp (@sphl, Ada Logics), found with Anthropic's
+    Claude.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-7v6x-962f-pq9p](https://github.com/digitalbazaar/forge/security/advisories/GHSA-7v6x-962f-pq9p)
+  - Anthropic ID: [ANT-2026-TQT4E8CF](https://red.anthropic.com/2026/cvd/findings/ANT-2026-TQT4E8CF)
 
 ### Fixed
 - [x509] Scan host names only once when checking wildcards against name
   constraints in `pki.verifyCertificateChain()`.
+- [tls] Mark a connection as failed before sending a fatal alert, so that
+  nothing more is processed. If sending the alert throws, still call the
+  `error` handler and close the connection.
 
 ## 1.4.5 - 2026-12-13
 
