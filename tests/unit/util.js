@@ -247,6 +247,25 @@ var UTIL = require('../../lib/util');
       ASSERT.equal(UTIL.decode64(s2), s1);
     });
 
+    it('should only decode base64 to bytes', function() {
+      // see GHSA-q5xr-2c22-5qfr and PoC in /tests/pocs/
+      // a misplaced '=' resulted in a character above 0xFF
+      ASSERT.equal(UTIL.decode64('=A=='), '\x00');
+      ASSERT.equal(UTIL.decode64('QUJD=EJD'), 'ABC\x00BC');
+      ASSERT.equal(UTIL.decode64('QUJD='), 'ABC\x00\x00\x00');
+      ['=A==', 'QUJD=EJD', '=xJD', 'Q=JD', 'QU=D', '====', 'QQ==QQ=='].forEach(
+        function(str) {
+          var bytes = UTIL.decode64(str);
+          ASSERT.ok(/^[\x00-\xff]*$/.test(bytes), str);
+          // same result as the other decoder
+          ASSERT.equal(
+            UTIL.binary.raw.encode(UTIL.binary.base64.decode(str)), bytes);
+        });
+      // valid input
+      ASSERT.equal(UTIL.decode64('/+8='), '\xff\xef');
+      ASSERT.equal(UTIL.decode64('QQ=='), 'A');
+    });
+
     it('should base64 encode some bytes using util.binary.base64', function() {
       var s1 = new Uint8Array([
         0x30, 0x30, 0x30, 0x31, 0x30, 0x32, 0x30, 0x33, 0x30,

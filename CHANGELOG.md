@@ -42,6 +42,21 @@ Forge ChangeLog
     - @inanna-malick.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-wh4r-fjr5-fj52](https://github.com/digitalbazaar/forge/security/advisories/GHSA-wh4r-fjr5-fj52)
+- **HIGH**: Certificates can be changed without invalidating their signature
+  through a misplaced "=" in base64 data.
+  - `util.decode64()`, which is also used to read PEM, decoded a "=" at the
+    start of a group of four characters to a character above 0xFF. The hash
+    functions can drop the high bits of such a character, while the
+    parsers use them. By editing the PEM data of a certificate, without any
+    key, an explicit `cA` value of FALSE could be read as TRUE, so that the
+    holder of the certificate could issue others that
+    `pki.verifyCertificateChain()` accepted. The value of a public key or
+    signature could also be read differently.
+  - Reported by Stephan Lipp (@sphl, Ada Logics), found with Anthropic's
+    Claude.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-q5xr-2c22-5qfr](https://github.com/digitalbazaar/forge/security/advisories/GHSA-q5xr-2c22-5qfr)
+  - Anthropic ID: [ANT-2026-7MFTX9TZ](https://red.anthropic.com/2026/cvd/findings/ANT-2026-7MFTX9TZ)
 - **MODERATE**: TLS client certificate requirement bypass via session
   resumption.
   - A TLS server with `verifyClient` set to `true` resumed sessions that were
@@ -64,6 +79,9 @@ Forge ChangeLog
   done. Without a `virtualHost`, a client only resumes a session if its ID is
   passed to `handshake()`.
 - [tls] Don't add a session to a session cache twice.
+- [util] Never decode a misplaced "=" to a character above 0xFF in
+  `util.decode64()`. The result is now the same as with
+  `util.binary.base64.decode()`.
 
 ## 1.4.5 - 2026-12-13
 
