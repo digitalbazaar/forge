@@ -66,6 +66,22 @@ Forge ChangeLog
   - Reported by @inanna-malick.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-w9q8-q27m-pgqx](https://github.com/digitalbazaar/forge/security/advisories/GHSA-w9q8-q27m-pgqx)
+- **MODERATE**: ASN.1 BMPString values accepted as OCTET STRINGs.
+  - A BMPString was accepted in three places that require an OCTET STRING:
+    chunked PKCS#7 data in a PKCS#12 file, the value of a certificate or CSR
+    extension, and the certificate in a PKCS#12 certificate bag. It is read
+    as a string of 16-bit characters, but the hash functions drop or misplace
+    the high bits of characters above 0xFF, so a MAC or signature can match
+    although the parsed data differs from what was authenticated. An attacker
+    can change a certificate in a PKCS#12 file without the password and
+    without failing the MAC check, get a changed certificate accepted by
+    `pki.verifyCertificateChain()`, or get a CA that is built with node-forge
+    and copies extensions from CSRs to sign names it did not check.
+  - Reported by Stephan Lipp (@sphl, Ada Logics), found with Anthropic's
+    Claude.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-gf9w-p28v-g2cc](https://github.com/digitalbazaar/forge/security/advisories/GHSA-gf9w-p28v-g2cc)
+  - Anthropic ID: [ANT-2026-MDASD9W3](https://red.anthropic.com/2026/cvd/findings/ANT-2026-MDASD9W3)
 
 ### Fixed
 - [x509] Scan host names only once when checking wildcards against name
@@ -82,6 +98,11 @@ Forge ChangeLog
 - [util] Never decode a misplaced "=" to a character above 0xFF in
   `util.decode64()`. The result is now the same as with
   `util.binary.base64.decode()`.
+- [pkcs12] Require the chunks of PKCS#7 data, and the certificate in a
+  certificate bag, to be OCTET STRINGs.
+- [x509] Require certificate and CSR extension values to be OCTET STRINGs.
+- [x509] Check the ASN.1 types of RSASSA-PSS parameters. A parameter with
+  another type is now treated as absent.
 
 ## 1.4.5 - 2026-12-13
 
