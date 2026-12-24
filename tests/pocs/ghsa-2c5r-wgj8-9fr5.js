@@ -1,0 +1,333 @@
+// Security Advisory PoC
+//
+// https://github.com/digitalbazaar/forge/security/advisories/GHSA-2c5r-wgj8-9fr5
+//
+// Stephan Lipp (@sphl, Ada Logics), found with Anthropic's Claude
+//
+// Regression tests: tests/unit/pem.js ("GHSA-2c5r-wgj8-9fr5 message end
+// checks").
+//
+// Run: node tests/pocs/ghsa-2c5r-wgj8-9fr5.js . openssl <empty work dir>
+
+// pem.decode reads a different object than OpenSSL / Node from the same text.
+// usage: node test.cjs <node-forge dir> <openssl binary> <work dir>. All inputs are fixed constants made once under test keys.
+// *_BAD = complete block A, empty line, base64 of B, second END line. *_NOBLANK = same text without the empty line.
+// CSR_TWO = two complete blocks (control). CSR_TWO_BLANK = the same with an empty line after the second BEGIN (must also be refused or read as A for NOT VULNERABLE).
+const fs=require('fs'),path=require('path'),cp=require('child_process'),crypto=require('crypto');
+const [dir,openssl,work]=process.argv.slice(2);
+const C={
+CA:`-----BEGIN CERTIFICATE-----
+MIIDHzCCAgegAwIBAgIULziEFJRmJ5mqf8BNkZUJ248E6cgwDQYJKoZIhvcNAQEL
+BQAwFjEUMBIGA1UEAwwLVGVzdC1Sb290Q0EwIBcNMjYxMjA0MTMzODI0WhgPMjA1
+MTA3MjYxMzM4MjRaMBYxFDASBgNVBAMMC1Rlc3QtUm9vdENBMIIBIjANBgkqhkiG
+9w0BAQEFAAOCAQ8AMIIBCgKCAQEAstd2jwXrnICIQ47RWK/QLp0Ms8hsU5Y7i+15
+Nim0b8XWejV0Nu2St44PPXUBNR8Ob3adu1lG8uPJYZnfntvPdtEW8qv0lakUXPi9
+GIxpITfmUKxzjm4Rn5i8AyErG7S4dLMZwpGxFRH8wdiuJctZMI4ukv0bOqCC4xpN
+HboliSt1Q76hQ/fWITQZFAYUiY4z//DnbipUTA3tUUH7vlXnGcyCCuq2YcnvG/Va
+JXlYgxY74TjpBZ74WzZgPB4Y0TVknxwGa4xv1iiorvIIT7lF0HVox/h0nKtZXwhO
+oYVs+4fGUd5idamFy0UjHUT7W63buTGKvXzKs6gmZq95TwLvAQIDAQABo2MwYTAd
+BgNVHQ4EFgQUhw6q9K29kwxgLlR4+fvI+CLWRDYwHwYDVR0jBBgwFoAUhw6q9K29
+kwxgLlR4+fvI+CLWRDYwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYw
+DQYJKoZIhvcNAQELBQADggEBAG1a58LjQkUluPjgmWLS/+QU9kteGNQpP1fXh/Da
+jolTP0D6nFF+0BSyE5EWXftJJIqWrYCu1Okr0qMqM2uzE2SmlJzejXlEgkNlqJYF
+OdJ70RUOhgLTAXcTQiFim/fzsxtxUS385EvRt2CN5qyn/3b7I7jGZtHMKDsCCPLM
+o7YVmVug6KuYrPqshIEzOdbFHNitJfM9ZzV0plKGFft3HSYtjOZamsEwcvUy5NFv
+ZxCdHdAL0R2S0mH5Sab6roQVEsgy2NavkllMb+qGuu5a3NGCuEsGPUxqMc3Yrm20
+ZBOJzIAxNA98echsthF7Jt/xlA1CqfN0o38txk6AaP1qw/s=
+-----END CERTIFICATE-----
+`,
+SIG:`YPn3E/BenYUKtL/BLd/cfSPgWk+ZLlrTpl3oDJmXPGp0ppNp8T9Iyk12+rdUTI7PJ56hTlvp8ZitGKCies2ssIsLDsLxOqlCUq0og1IizzDwZmMy2WBIGON5NUNVhAEsq5hIIilOCLaxJHa4rI+HYlOhX8TNwn+fE4K3vFTGFo6LZkZZaUPQw/O5gFSFiXQXcRDEhe+zQbS8MmO46feogunJfF8za8CSkcc7gI/J97nK98Ix7YY2lnEZPHNhnKImJLyx2DHw4pU4+PUbeXuxQn6J1/tv4DKM0VBwhYY+un5bM9aVitkZ6XqaRKL1u3ajApcUoYaq3alYCTRV7+47lQ==`,
+CSR_USER:`-----BEGIN CERTIFICATE REQUEST-----
+MIICWTCCAUECAQAwFDESMBAGA1UEAwwJdXNlci50ZXN0MIIBIjANBgkqhkiG9w0B
+AQEFAAOCAQ8AMIIBCgKCAQEAyU7vSaRmC5MtDYyjMoHYEA+pTbJTCTfwQcA8lGjj
+wYPue+w6MpVxbhYnlzPjDJ/Y/rcPQJNHx1lQeHr2oyr3SR7ozRuD930P9CM3quUg
+Lc7j1uYodN6B9npu5P3gIwKTLDBP6DM538GhhoUoOkZy6OwPS3JD+N1/NARZFduo
+PuYK2sNiIcOnrHKnhpo2uAimkqmDR0jpP+Iwy6nIQ/vG+RyUMMh605qW36BAmLO0
+BlB+iJFDcvvL4+ijKmIEl6ccDAE6Zli4U+v48KvihSokdFTAATFtmdzGjTV1JBx6
+5mtCDhu4tspV2nPmWMssQ7EuOhR/rfNLsCrZsUatn7EecQIDAQABoAAwDQYJKoZI
+hvcNAQELBQADggEBALCLRi7uKB8QG7NnnCZEp3199lZCv6mBYc+ogq4YrIrRp6NM
+r1EunqOyyQFhY05lD1Z+8AN2RS+FiKiGwURy2EQd6yIUHYV9gxAb+ONmjTpoRlVA
+EH10PTgZVegtCNdbEMP2KFmVnE1HHxpUPLPJ0tnx1mP8zfK5uyOW2GVezY1GEKSF
+wkCpqIESmfbCecEPIC8fC8pA5yxgj5v30RRuajjXmu1u/2FfK+2tjPvUbjWtS2Mx
+Q7xjmiiwsLafplnedok2D94ebIV7E7vKp4ocgC9jP7F8DYaxmOW2caVdHleUYvr9
+E6KYoHfN0tYwWklQDQEv+5QBaPjh7OT6RBtLnCA=
+-----END CERTIFICATE REQUEST-----
+`,
+CSR_ADMIN:`-----BEGIN CERTIFICATE REQUEST-----
+MIICWjCCAUICAQAwFTETMBEGA1UEAwwKYWRtaW4udGVzdDCCASIwDQYJKoZIhvcN
+AQEBBQADggEPADCCAQoCggEBAJ4jLroiiswunsNKbdTKiyqvbP8zW8nGC61DN3XZ
+d2Up8cuzckPYTo5GEn04/McVh5HX/A/BFylZXMrJSA2cPB2IWmIWYo4spXMz+xtN
+Opzh6pozSDsLJS2CJ5gDdhsZf4rvdr8yDbvDc8MLO0WuIDnI2iB2d5zZ6wQITSps
+uUebM+pSorOQN9hOKYlp5F4jccLlx106/PpuOT6AGAifgoKLCuSQb9uEq8zjlwpD
+cL6h5QzB1pNxqqfqBvD5oBuHm/4uTRgh8mlgiD7sbZMKYeFSYP/9CCOtCbsOJNmu
+46h20+62wZWOCGBP52OONItc7FKvJO+gjX4iSIL/3uliBEkCAwEAAaAAMA0GCSqG
+SIb3DQEBCwUAA4IBAQBiP2ODvhTGPDWOa/oM8ltyC14CVw6ejkMyFvvKiPurzrX6
+z5z0zt8kFHBBTTV9dw/m3p3oBON6u/yNblSyx0qe94OacbgD4+1V4h9c8DdJViO9
+rIRqt6mqS+x8pKU94ScVh9uXiHHMx8crnykz6DmUE0y1OSLk63MttvwQgh0U/sLg
+efasbBTxgCIGPgrh3Jo8sowmTAbbWs/wolh0MPpSHAoxfyLpg3/8aYLKV3a8Tyct
+W8k1x9mo78Nyz82ch1JRs06vXfV14F9ioHzWVif2nDFE5qo08BILnsBWsK1ICFha
+VIXyCHRUAEyhTMub7zLK8Hv8Js/oUiei2XhQXSxH
+-----END CERTIFICATE REQUEST-----
+`,
+CSR_BAD:`-----BEGIN CERTIFICATE REQUEST-----
+MIICWjCCAUICAQAwFTETMBEGA1UEAwwKYWRtaW4udGVzdDCCASIwDQYJKoZIhvcN
+AQEBBQADggEPADCCAQoCggEBAJ4jLroiiswunsNKbdTKiyqvbP8zW8nGC61DN3XZ
+d2Up8cuzckPYTo5GEn04/McVh5HX/A/BFylZXMrJSA2cPB2IWmIWYo4spXMz+xtN
+Opzh6pozSDsLJS2CJ5gDdhsZf4rvdr8yDbvDc8MLO0WuIDnI2iB2d5zZ6wQITSps
+uUebM+pSorOQN9hOKYlp5F4jccLlx106/PpuOT6AGAifgoKLCuSQb9uEq8zjlwpD
+cL6h5QzB1pNxqqfqBvD5oBuHm/4uTRgh8mlgiD7sbZMKYeFSYP/9CCOtCbsOJNmu
+46h20+62wZWOCGBP52OONItc7FKvJO+gjX4iSIL/3uliBEkCAwEAAaAAMA0GCSqG
+SIb3DQEBCwUAA4IBAQBiP2ODvhTGPDWOa/oM8ltyC14CVw6ejkMyFvvKiPurzrX6
+z5z0zt8kFHBBTTV9dw/m3p3oBON6u/yNblSyx0qe94OacbgD4+1V4h9c8DdJViO9
+rIRqt6mqS+x8pKU94ScVh9uXiHHMx8crnykz6DmUE0y1OSLk63MttvwQgh0U/sLg
+efasbBTxgCIGPgrh3Jo8sowmTAbbWs/wolh0MPpSHAoxfyLpg3/8aYLKV3a8Tyct
+W8k1x9mo78Nyz82ch1JRs06vXfV14F9ioHzWVif2nDFE5qo08BILnsBWsK1ICFha
+VIXyCHRUAEyhTMub7zLK8Hv8Js/oUiei2XhQXSxH
+-----END CERTIFICATE REQUEST-----
+
+MIICWTCCAUECAQAwFDESMBAGA1UEAwwJdXNlci50ZXN0MIIBIjANBgkqhkiG9w0B
+AQEFAAOCAQ8AMIIBCgKCAQEAyU7vSaRmC5MtDYyjMoHYEA+pTbJTCTfwQcA8lGjj
+wYPue+w6MpVxbhYnlzPjDJ/Y/rcPQJNHx1lQeHr2oyr3SR7ozRuD930P9CM3quUg
+Lc7j1uYodN6B9npu5P3gIwKTLDBP6DM538GhhoUoOkZy6OwPS3JD+N1/NARZFduo
+PuYK2sNiIcOnrHKnhpo2uAimkqmDR0jpP+Iwy6nIQ/vG+RyUMMh605qW36BAmLO0
+BlB+iJFDcvvL4+ijKmIEl6ccDAE6Zli4U+v48KvihSokdFTAATFtmdzGjTV1JBx6
+5mtCDhu4tspV2nPmWMssQ7EuOhR/rfNLsCrZsUatn7EecQIDAQABoAAwDQYJKoZI
+hvcNAQELBQADggEBALCLRi7uKB8QG7NnnCZEp3199lZCv6mBYc+ogq4YrIrRp6NM
+r1EunqOyyQFhY05lD1Z+8AN2RS+FiKiGwURy2EQd6yIUHYV9gxAb+ONmjTpoRlVA
+EH10PTgZVegtCNdbEMP2KFmVnE1HHxpUPLPJ0tnx1mP8zfK5uyOW2GVezY1GEKSF
+wkCpqIESmfbCecEPIC8fC8pA5yxgj5v30RRuajjXmu1u/2FfK+2tjPvUbjWtS2Mx
+Q7xjmiiwsLafplnedok2D94ebIV7E7vKp4ocgC9jP7F8DYaxmOW2caVdHleUYvr9
+E6KYoHfN0tYwWklQDQEv+5QBaPjh7OT6RBtLnCA=
+-----END CERTIFICATE REQUEST-----
+`,
+CSR_NOBLANK:`-----BEGIN CERTIFICATE REQUEST-----
+MIICWjCCAUICAQAwFTETMBEGA1UEAwwKYWRtaW4udGVzdDCCASIwDQYJKoZIhvcN
+AQEBBQADggEPADCCAQoCggEBAJ4jLroiiswunsNKbdTKiyqvbP8zW8nGC61DN3XZ
+d2Up8cuzckPYTo5GEn04/McVh5HX/A/BFylZXMrJSA2cPB2IWmIWYo4spXMz+xtN
+Opzh6pozSDsLJS2CJ5gDdhsZf4rvdr8yDbvDc8MLO0WuIDnI2iB2d5zZ6wQITSps
+uUebM+pSorOQN9hOKYlp5F4jccLlx106/PpuOT6AGAifgoKLCuSQb9uEq8zjlwpD
+cL6h5QzB1pNxqqfqBvD5oBuHm/4uTRgh8mlgiD7sbZMKYeFSYP/9CCOtCbsOJNmu
+46h20+62wZWOCGBP52OONItc7FKvJO+gjX4iSIL/3uliBEkCAwEAAaAAMA0GCSqG
+SIb3DQEBCwUAA4IBAQBiP2ODvhTGPDWOa/oM8ltyC14CVw6ejkMyFvvKiPurzrX6
+z5z0zt8kFHBBTTV9dw/m3p3oBON6u/yNblSyx0qe94OacbgD4+1V4h9c8DdJViO9
+rIRqt6mqS+x8pKU94ScVh9uXiHHMx8crnykz6DmUE0y1OSLk63MttvwQgh0U/sLg
+efasbBTxgCIGPgrh3Jo8sowmTAbbWs/wolh0MPpSHAoxfyLpg3/8aYLKV3a8Tyct
+W8k1x9mo78Nyz82ch1JRs06vXfV14F9ioHzWVif2nDFE5qo08BILnsBWsK1ICFha
+VIXyCHRUAEyhTMub7zLK8Hv8Js/oUiei2XhQXSxH
+-----END CERTIFICATE REQUEST-----
+MIICWTCCAUECAQAwFDESMBAGA1UEAwwJdXNlci50ZXN0MIIBIjANBgkqhkiG9w0B
+AQEFAAOCAQ8AMIIBCgKCAQEAyU7vSaRmC5MtDYyjMoHYEA+pTbJTCTfwQcA8lGjj
+wYPue+w6MpVxbhYnlzPjDJ/Y/rcPQJNHx1lQeHr2oyr3SR7ozRuD930P9CM3quUg
+Lc7j1uYodN6B9npu5P3gIwKTLDBP6DM538GhhoUoOkZy6OwPS3JD+N1/NARZFduo
+PuYK2sNiIcOnrHKnhpo2uAimkqmDR0jpP+Iwy6nIQ/vG+RyUMMh605qW36BAmLO0
+BlB+iJFDcvvL4+ijKmIEl6ccDAE6Zli4U+v48KvihSokdFTAATFtmdzGjTV1JBx6
+5mtCDhu4tspV2nPmWMssQ7EuOhR/rfNLsCrZsUatn7EecQIDAQABoAAwDQYJKoZI
+hvcNAQELBQADggEBALCLRi7uKB8QG7NnnCZEp3199lZCv6mBYc+ogq4YrIrRp6NM
+r1EunqOyyQFhY05lD1Z+8AN2RS+FiKiGwURy2EQd6yIUHYV9gxAb+ONmjTpoRlVA
+EH10PTgZVegtCNdbEMP2KFmVnE1HHxpUPLPJ0tnx1mP8zfK5uyOW2GVezY1GEKSF
+wkCpqIESmfbCecEPIC8fC8pA5yxgj5v30RRuajjXmu1u/2FfK+2tjPvUbjWtS2Mx
+Q7xjmiiwsLafplnedok2D94ebIV7E7vKp4ocgC9jP7F8DYaxmOW2caVdHleUYvr9
+E6KYoHfN0tYwWklQDQEv+5QBaPjh7OT6RBtLnCA=
+-----END CERTIFICATE REQUEST-----
+`,
+CSR_TWO:`-----BEGIN CERTIFICATE REQUEST-----
+MIICWjCCAUICAQAwFTETMBEGA1UEAwwKYWRtaW4udGVzdDCCASIwDQYJKoZIhvcN
+AQEBBQADggEPADCCAQoCggEBAJ4jLroiiswunsNKbdTKiyqvbP8zW8nGC61DN3XZ
+d2Up8cuzckPYTo5GEn04/McVh5HX/A/BFylZXMrJSA2cPB2IWmIWYo4spXMz+xtN
+Opzh6pozSDsLJS2CJ5gDdhsZf4rvdr8yDbvDc8MLO0WuIDnI2iB2d5zZ6wQITSps
+uUebM+pSorOQN9hOKYlp5F4jccLlx106/PpuOT6AGAifgoKLCuSQb9uEq8zjlwpD
+cL6h5QzB1pNxqqfqBvD5oBuHm/4uTRgh8mlgiD7sbZMKYeFSYP/9CCOtCbsOJNmu
+46h20+62wZWOCGBP52OONItc7FKvJO+gjX4iSIL/3uliBEkCAwEAAaAAMA0GCSqG
+SIb3DQEBCwUAA4IBAQBiP2ODvhTGPDWOa/oM8ltyC14CVw6ejkMyFvvKiPurzrX6
+z5z0zt8kFHBBTTV9dw/m3p3oBON6u/yNblSyx0qe94OacbgD4+1V4h9c8DdJViO9
+rIRqt6mqS+x8pKU94ScVh9uXiHHMx8crnykz6DmUE0y1OSLk63MttvwQgh0U/sLg
+efasbBTxgCIGPgrh3Jo8sowmTAbbWs/wolh0MPpSHAoxfyLpg3/8aYLKV3a8Tyct
+W8k1x9mo78Nyz82ch1JRs06vXfV14F9ioHzWVif2nDFE5qo08BILnsBWsK1ICFha
+VIXyCHRUAEyhTMub7zLK8Hv8Js/oUiei2XhQXSxH
+-----END CERTIFICATE REQUEST-----
+-----BEGIN CERTIFICATE REQUEST-----
+MIICWTCCAUECAQAwFDESMBAGA1UEAwwJdXNlci50ZXN0MIIBIjANBgkqhkiG9w0B
+AQEFAAOCAQ8AMIIBCgKCAQEAyU7vSaRmC5MtDYyjMoHYEA+pTbJTCTfwQcA8lGjj
+wYPue+w6MpVxbhYnlzPjDJ/Y/rcPQJNHx1lQeHr2oyr3SR7ozRuD930P9CM3quUg
+Lc7j1uYodN6B9npu5P3gIwKTLDBP6DM538GhhoUoOkZy6OwPS3JD+N1/NARZFduo
+PuYK2sNiIcOnrHKnhpo2uAimkqmDR0jpP+Iwy6nIQ/vG+RyUMMh605qW36BAmLO0
+BlB+iJFDcvvL4+ijKmIEl6ccDAE6Zli4U+v48KvihSokdFTAATFtmdzGjTV1JBx6
+5mtCDhu4tspV2nPmWMssQ7EuOhR/rfNLsCrZsUatn7EecQIDAQABoAAwDQYJKoZI
+hvcNAQELBQADggEBALCLRi7uKB8QG7NnnCZEp3199lZCv6mBYc+ogq4YrIrRp6NM
+r1EunqOyyQFhY05lD1Z+8AN2RS+FiKiGwURy2EQd6yIUHYV9gxAb+ONmjTpoRlVA
+EH10PTgZVegtCNdbEMP2KFmVnE1HHxpUPLPJ0tnx1mP8zfK5uyOW2GVezY1GEKSF
+wkCpqIESmfbCecEPIC8fC8pA5yxgj5v30RRuajjXmu1u/2FfK+2tjPvUbjWtS2Mx
+Q7xjmiiwsLafplnedok2D94ebIV7E7vKp4ocgC9jP7F8DYaxmOW2caVdHleUYvr9
+E6KYoHfN0tYwWklQDQEv+5QBaPjh7OT6RBtLnCA=
+-----END CERTIFICATE REQUEST-----
+`,
+CSR_TWO_BLANK:`-----BEGIN CERTIFICATE REQUEST-----
+MIICWjCCAUICAQAwFTETMBEGA1UEAwwKYWRtaW4udGVzdDCCASIwDQYJKoZIhvcN
+AQEBBQADggEPADCCAQoCggEBAJ4jLroiiswunsNKbdTKiyqvbP8zW8nGC61DN3XZ
+d2Up8cuzckPYTo5GEn04/McVh5HX/A/BFylZXMrJSA2cPB2IWmIWYo4spXMz+xtN
+Opzh6pozSDsLJS2CJ5gDdhsZf4rvdr8yDbvDc8MLO0WuIDnI2iB2d5zZ6wQITSps
+uUebM+pSorOQN9hOKYlp5F4jccLlx106/PpuOT6AGAifgoKLCuSQb9uEq8zjlwpD
+cL6h5QzB1pNxqqfqBvD5oBuHm/4uTRgh8mlgiD7sbZMKYeFSYP/9CCOtCbsOJNmu
+46h20+62wZWOCGBP52OONItc7FKvJO+gjX4iSIL/3uliBEkCAwEAAaAAMA0GCSqG
+SIb3DQEBCwUAA4IBAQBiP2ODvhTGPDWOa/oM8ltyC14CVw6ejkMyFvvKiPurzrX6
+z5z0zt8kFHBBTTV9dw/m3p3oBON6u/yNblSyx0qe94OacbgD4+1V4h9c8DdJViO9
+rIRqt6mqS+x8pKU94ScVh9uXiHHMx8crnykz6DmUE0y1OSLk63MttvwQgh0U/sLg
+efasbBTxgCIGPgrh3Jo8sowmTAbbWs/wolh0MPpSHAoxfyLpg3/8aYLKV3a8Tyct
+W8k1x9mo78Nyz82ch1JRs06vXfV14F9ioHzWVif2nDFE5qo08BILnsBWsK1ICFha
+VIXyCHRUAEyhTMub7zLK8Hv8Js/oUiei2XhQXSxH
+-----END CERTIFICATE REQUEST-----
+-----BEGIN CERTIFICATE REQUEST-----
+
+MIICWTCCAUECAQAwFDESMBAGA1UEAwwJdXNlci50ZXN0MIIBIjANBgkqhkiG9w0B
+AQEFAAOCAQ8AMIIBCgKCAQEAyU7vSaRmC5MtDYyjMoHYEA+pTbJTCTfwQcA8lGjj
+wYPue+w6MpVxbhYnlzPjDJ/Y/rcPQJNHx1lQeHr2oyr3SR7ozRuD930P9CM3quUg
+Lc7j1uYodN6B9npu5P3gIwKTLDBP6DM538GhhoUoOkZy6OwPS3JD+N1/NARZFduo
+PuYK2sNiIcOnrHKnhpo2uAimkqmDR0jpP+Iwy6nIQ/vG+RyUMMh605qW36BAmLO0
+BlB+iJFDcvvL4+ijKmIEl6ccDAE6Zli4U+v48KvihSokdFTAATFtmdzGjTV1JBx6
+5mtCDhu4tspV2nPmWMssQ7EuOhR/rfNLsCrZsUatn7EecQIDAQABoAAwDQYJKoZI
+hvcNAQELBQADggEBALCLRi7uKB8QG7NnnCZEp3199lZCv6mBYc+ogq4YrIrRp6NM
+r1EunqOyyQFhY05lD1Z+8AN2RS+FiKiGwURy2EQd6yIUHYV9gxAb+ONmjTpoRlVA
+EH10PTgZVegtCNdbEMP2KFmVnE1HHxpUPLPJ0tnx1mP8zfK5uyOW2GVezY1GEKSF
+wkCpqIESmfbCecEPIC8fC8pA5yxgj5v30RRuajjXmu1u/2FfK+2tjPvUbjWtS2Mx
+Q7xjmiiwsLafplnedok2D94ebIV7E7vKp4ocgC9jP7F8DYaxmOW2caVdHleUYvr9
+E6KYoHfN0tYwWklQDQEv+5QBaPjh7OT6RBtLnCA=
+-----END CERTIFICATE REQUEST-----
+`,
+CRT_ISSUED:`-----BEGIN CERTIFICATE-----
+MIICszCCAZsCFC9cUObEyONcOoeeH52LyHVjPwoPMA0GCSqGSIb3DQEBCwUAMBYx
+FDASBgNVBAMMC1Rlc3QtUm9vdENBMCAXDTI2MTIwNDEzMzgyN1oYDzIwNTEwNzI2
+MTMzODI3WjAUMRIwEAYDVQQDDAl1c2VyLnRlc3QwggEiMA0GCSqGSIb3DQEBAQUA
+A4IBDwAwggEKAoIBAQDJTu9JpGYLky0NjKMygdgQD6lNslMJN/BBwDyUaOPBg+57
+7DoylXFuFieXM+MMn9j+tw9Ak0fHWVB4evajKvdJHujNG4P3fQ/0Izeq5SAtzuPW
+5ih03oH2em7k/eAjApMsME/oMznfwaGGhSg6RnLo7A9LckP43X80BFkV26g+5gra
+w2Ihw6escqeGmja4CKaSqYNHSOk/4jDLqchD+8b5HJQwyHrTmpbfoECYs7QGUH6I
+kUNy+8vj6KMqYgSXpxwMATpmWLhT6/jwq+KFKiR0VMABMW2Z3MaNNXUkHHrma0IO
+G7i2ylXac+ZYyyxDsS46FH+t80uwKtmxRq2fsR5xAgMBAAEwDQYJKoZIhvcNAQEL
+BQADggEBAHUAqC+IIIaCKMZxivvgqeuN2cCCOSRstRWie4D7t8+l5zu2JKIAErn0
+CghJE8AGEDgCc2znkgKkeZRBV1pZ5dGqm13o1/T2E0DDXrcYR6o0UUf+ANi6bbnh
+8m/KLb8jzUGlpM1quaobT5Li9gTIc1p8Awt7eh0tkOvMZI66iSLZmzSFf0yGCwbQ
+pOTY6MMbWZvRw61K1kVN06vTbzFKozPij7gSk8o2ru6R6P9koQEHRzy4laNXhxXx
+W2ZLbE/YmKlkJN400c11Iox6oHKBovz70BzJLm4lHktusU5aUD0e1GUf3s+wwFIG
+o/X/wcf9qQ1DMZ4o3Dmg+LeHibDlZpQ=
+-----END CERTIFICATE-----
+`,
+CRT_SELF:`-----BEGIN CERTIFICATE-----
+MIIDCzCCAfOgAwIBAgIUbkJnVv6jWduyV5W4X4C/kWNWd+QwDQYJKoZIhvcNAQEL
+BQAwFDESMBAGA1UEAwwJdXNlci50ZXN0MCAXDTI2MTIwNDEzMzgyN1oYDzIwNTEw
+NzI2MTMzODI3WjAUMRIwEAYDVQQDDAl1c2VyLnRlc3QwggEiMA0GCSqGSIb3DQEB
+AQUAA4IBDwAwggEKAoIBAQCeIy66IorMLp7DSm3Uyosqr2z/M1vJxgutQzd12Xdl
+KfHLs3JD2E6ORhJ9OPzHFYeR1/wPwRcpWVzKyUgNnDwdiFpiFmKOLKVzM/sbTTqc
+4eqaM0g7CyUtgieYA3YbGX+K73a/Mg27w3PDCztFriA5yNogdnec2esECE0qbLlH
+mzPqUqKzkDfYTimJaeReI3HC5cddOvz6bjk+gBgIn4KCiwrkkG/bhKvM45cKQ3C+
+oeUMwdaTcaqn6gbw+aAbh5v+Lk0YIfJpYIg+7G2TCmHhUmD//QgjrQm7DiTZruOo
+dtPutsGVjghgT+djjjSLXOxSryTvoI1+IkiC/97pYgRJAgMBAAGjUzBRMB0GA1Ud
+DgQWBBSPsly4F/4JB2q2QJSG8V34mzR2EjAfBgNVHSMEGDAWgBSPsly4F/4JB2q2
+QJSG8V34mzR2EjAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQAt
+hRG2rbGKLeBj8CYxSCrYSnztjTCPg+RbLm+Qs8UKb0sJcyWv8xYjkKF/NtyEpScR
+dn//9RcpygRMiemjgKbBlBApSvRPDo45TU7v4ADGnGOiXdLjf8nL3wZEACKJOTm/
+9M1LN3SJJHP21TJytQ8GnXXzZYpa4NnvVOHTDAyqiD1AKEzD4WRh0iBlDsX90TGq
+BQ3IaLTXKP3EQshSuRIwNFsNAy+VLIipDrO1x0N0QIY8kU9ZlATJasF7Jmei7Tx7
+xy514moWJ4httbM4/SYUADti8PC0NQVcxEK7kRWBedkmvp7+3nLkzUpngdzhsmjz
+kWqp6e0tcvhi104yrns5
+-----END CERTIFICATE-----
+`,
+CRT_BAD:`-----BEGIN CERTIFICATE-----
+MIIDCzCCAfOgAwIBAgIUbkJnVv6jWduyV5W4X4C/kWNWd+QwDQYJKoZIhvcNAQEL
+BQAwFDESMBAGA1UEAwwJdXNlci50ZXN0MCAXDTI2MTIwNDEzMzgyN1oYDzIwNTEw
+NzI2MTMzODI3WjAUMRIwEAYDVQQDDAl1c2VyLnRlc3QwggEiMA0GCSqGSIb3DQEB
+AQUAA4IBDwAwggEKAoIBAQCeIy66IorMLp7DSm3Uyosqr2z/M1vJxgutQzd12Xdl
+KfHLs3JD2E6ORhJ9OPzHFYeR1/wPwRcpWVzKyUgNnDwdiFpiFmKOLKVzM/sbTTqc
+4eqaM0g7CyUtgieYA3YbGX+K73a/Mg27w3PDCztFriA5yNogdnec2esECE0qbLlH
+mzPqUqKzkDfYTimJaeReI3HC5cddOvz6bjk+gBgIn4KCiwrkkG/bhKvM45cKQ3C+
+oeUMwdaTcaqn6gbw+aAbh5v+Lk0YIfJpYIg+7G2TCmHhUmD//QgjrQm7DiTZruOo
+dtPutsGVjghgT+djjjSLXOxSryTvoI1+IkiC/97pYgRJAgMBAAGjUzBRMB0GA1Ud
+DgQWBBSPsly4F/4JB2q2QJSG8V34mzR2EjAfBgNVHSMEGDAWgBSPsly4F/4JB2q2
+QJSG8V34mzR2EjAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQAt
+hRG2rbGKLeBj8CYxSCrYSnztjTCPg+RbLm+Qs8UKb0sJcyWv8xYjkKF/NtyEpScR
+dn//9RcpygRMiemjgKbBlBApSvRPDo45TU7v4ADGnGOiXdLjf8nL3wZEACKJOTm/
+9M1LN3SJJHP21TJytQ8GnXXzZYpa4NnvVOHTDAyqiD1AKEzD4WRh0iBlDsX90TGq
+BQ3IaLTXKP3EQshSuRIwNFsNAy+VLIipDrO1x0N0QIY8kU9ZlATJasF7Jmei7Tx7
+xy514moWJ4httbM4/SYUADti8PC0NQVcxEK7kRWBedkmvp7+3nLkzUpngdzhsmjz
+kWqp6e0tcvhi104yrns5
+-----END CERTIFICATE-----
+
+MIICszCCAZsCFC9cUObEyONcOoeeH52LyHVjPwoPMA0GCSqGSIb3DQEBCwUAMBYx
+FDASBgNVBAMMC1Rlc3QtUm9vdENBMCAXDTI2MTIwNDEzMzgyN1oYDzIwNTEwNzI2
+MTMzODI3WjAUMRIwEAYDVQQDDAl1c2VyLnRlc3QwggEiMA0GCSqGSIb3DQEBAQUA
+A4IBDwAwggEKAoIBAQDJTu9JpGYLky0NjKMygdgQD6lNslMJN/BBwDyUaOPBg+57
+7DoylXFuFieXM+MMn9j+tw9Ak0fHWVB4evajKvdJHujNG4P3fQ/0Izeq5SAtzuPW
+5ih03oH2em7k/eAjApMsME/oMznfwaGGhSg6RnLo7A9LckP43X80BFkV26g+5gra
+w2Ihw6escqeGmja4CKaSqYNHSOk/4jDLqchD+8b5HJQwyHrTmpbfoECYs7QGUH6I
+kUNy+8vj6KMqYgSXpxwMATpmWLhT6/jwq+KFKiR0VMABMW2Z3MaNNXUkHHrma0IO
+G7i2ylXac+ZYyyxDsS46FH+t80uwKtmxRq2fsR5xAgMBAAEwDQYJKoZIhvcNAQEL
+BQADggEBAHUAqC+IIIaCKMZxivvgqeuN2cCCOSRstRWie4D7t8+l5zu2JKIAErn0
+CghJE8AGEDgCc2znkgKkeZRBV1pZ5dGqm13o1/T2E0DDXrcYR6o0UUf+ANi6bbnh
+8m/KLb8jzUGlpM1quaobT5Li9gTIc1p8Awt7eh0tkOvMZI66iSLZmzSFf0yGCwbQ
+pOTY6MMbWZvRw61K1kVN06vTbzFKozPij7gSk8o2ru6R6P9koQEHRzy4laNXhxXx
+W2ZLbE/YmKlkJN400c11Iox6oHKBovz70BzJLm4lHktusU5aUD0e1GUf3s+wwFIG
+o/X/wcf9qQ1DMZ4o3Dmg+LeHibDlZpQ=
+-----END CERTIFICATE-----
+`,
+CRT_NOBLANK:`-----BEGIN CERTIFICATE-----
+MIIDCzCCAfOgAwIBAgIUbkJnVv6jWduyV5W4X4C/kWNWd+QwDQYJKoZIhvcNAQEL
+BQAwFDESMBAGA1UEAwwJdXNlci50ZXN0MCAXDTI2MTIwNDEzMzgyN1oYDzIwNTEw
+NzI2MTMzODI3WjAUMRIwEAYDVQQDDAl1c2VyLnRlc3QwggEiMA0GCSqGSIb3DQEB
+AQUAA4IBDwAwggEKAoIBAQCeIy66IorMLp7DSm3Uyosqr2z/M1vJxgutQzd12Xdl
+KfHLs3JD2E6ORhJ9OPzHFYeR1/wPwRcpWVzKyUgNnDwdiFpiFmKOLKVzM/sbTTqc
+4eqaM0g7CyUtgieYA3YbGX+K73a/Mg27w3PDCztFriA5yNogdnec2esECE0qbLlH
+mzPqUqKzkDfYTimJaeReI3HC5cddOvz6bjk+gBgIn4KCiwrkkG/bhKvM45cKQ3C+
+oeUMwdaTcaqn6gbw+aAbh5v+Lk0YIfJpYIg+7G2TCmHhUmD//QgjrQm7DiTZruOo
+dtPutsGVjghgT+djjjSLXOxSryTvoI1+IkiC/97pYgRJAgMBAAGjUzBRMB0GA1Ud
+DgQWBBSPsly4F/4JB2q2QJSG8V34mzR2EjAfBgNVHSMEGDAWgBSPsly4F/4JB2q2
+QJSG8V34mzR2EjAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQAt
+hRG2rbGKLeBj8CYxSCrYSnztjTCPg+RbLm+Qs8UKb0sJcyWv8xYjkKF/NtyEpScR
+dn//9RcpygRMiemjgKbBlBApSvRPDo45TU7v4ADGnGOiXdLjf8nL3wZEACKJOTm/
+9M1LN3SJJHP21TJytQ8GnXXzZYpa4NnvVOHTDAyqiD1AKEzD4WRh0iBlDsX90TGq
+BQ3IaLTXKP3EQshSuRIwNFsNAy+VLIipDrO1x0N0QIY8kU9ZlATJasF7Jmei7Tx7
+xy514moWJ4httbM4/SYUADti8PC0NQVcxEK7kRWBedkmvp7+3nLkzUpngdzhsmjz
+kWqp6e0tcvhi104yrns5
+-----END CERTIFICATE-----
+MIICszCCAZsCFC9cUObEyONcOoeeH52LyHVjPwoPMA0GCSqGSIb3DQEBCwUAMBYx
+FDASBgNVBAMMC1Rlc3QtUm9vdENBMCAXDTI2MTIwNDEzMzgyN1oYDzIwNTEwNzI2
+MTMzODI3WjAUMRIwEAYDVQQDDAl1c2VyLnRlc3QwggEiMA0GCSqGSIb3DQEBAQUA
+A4IBDwAwggEKAoIBAQDJTu9JpGYLky0NjKMygdgQD6lNslMJN/BBwDyUaOPBg+57
+7DoylXFuFieXM+MMn9j+tw9Ak0fHWVB4evajKvdJHujNG4P3fQ/0Izeq5SAtzuPW
+5ih03oH2em7k/eAjApMsME/oMznfwaGGhSg6RnLo7A9LckP43X80BFkV26g+5gra
+w2Ihw6escqeGmja4CKaSqYNHSOk/4jDLqchD+8b5HJQwyHrTmpbfoECYs7QGUH6I
+kUNy+8vj6KMqYgSXpxwMATpmWLhT6/jwq+KFKiR0VMABMW2Z3MaNNXUkHHrma0IO
+G7i2ylXac+ZYyyxDsS46FH+t80uwKtmxRq2fsR5xAgMBAAEwDQYJKoZIhvcNAQEL
+BQADggEBAHUAqC+IIIaCKMZxivvgqeuN2cCCOSRstRWie4D7t8+l5zu2JKIAErn0
+CghJE8AGEDgCc2znkgKkeZRBV1pZ5dGqm13o1/T2E0DDXrcYR6o0UUf+ANi6bbnh
+8m/KLb8jzUGlpM1quaobT5Li9gTIc1p8Awt7eh0tkOvMZI66iSLZmzSFf0yGCwbQ
+pOTY6MMbWZvRw61K1kVN06vTbzFKozPij7gSk8o2ru6R6P9koQEHRzy4laNXhxXx
+W2ZLbE/YmKlkJN400c11Iox6oHKBovz70BzJLm4lHktusU5aUD0e1GUf3s+wwFIG
+o/X/wcf9qQ1DMZ4o3Dmg+LeHibDlZpQ=
+-----END CERTIFICATE-----
+`};
+const forge=require(path.resolve(dir)),pki=forge.pki;
+const ossl=(...a)=>{const r=cp.spawnSync(openssl,a,{cwd:work,encoding:'utf8',timeout:60000});return r.status===0?r.stdout:null;};
+function stop(m){console.log('INCONCLUSIVE: '+m);process.exit(2);}
+console.log('node-forge '+require(path.resolve(dir,'package.json')).version);
+if(C.CSR_BAD.replace('-----\n\nM','-----\nM')!==C.CSR_NOBLANK||C.CRT_BAD.replace('-----\n\nM','-----\nM')!==C.CRT_NOBLANK) stop('control differs in more than the empty line');
+// throwaway issuing CA for the request case
+if(ossl('req','-x509','-newkey','rsa:2048','-nodes','-keyout','ca.key','-out','ca.pem','-subj','/CN=IssuingCA','-days','1')===null) stop('openssl could not make the issuing CA');
+function csr(n){let f;try{const c=pki.certificationRequestFromPem(C[n]);f=c.verify()?c.subject.getField('CN').value:'bad-signature';}catch(e){f='refused';}
+  fs.writeFileSync(path.join(work,'t.csr'),C[n]);let o='refused';
+  const p=ossl('x509','-req','-in','t.csr','-CA','ca.pem','-CAkey','ca.key','-days','1');
+  if(p) o=new crypto.X509Certificate(p).subject.replace('CN=','');
+  console.log(n+': forge verified '+f+' | openssl x509 -req issued '+o);return [f,o];}
+const store=pki.createCaStore([C.CA]),when=new Date('2027-06-01T00:00:00Z');
+function crt(n){let f;try{f=pki.verifyCertificateChain(store,[pki.certificateFromPem(C[n])],{validityCheckDate:when})===true?'trusted':'untrusted';}catch(e){f='refused';}
+  let o;try{const x=new crypto.X509Certificate(C[n]);o=(x.issuer===x.subject?'self-signed':'ca-issued')+'/'+(crypto.verify('sha256',Buffer.from('message'),C[n],Buffer.from(C.SIG,'base64'))?'sender-sig-ok':'sender-sig-rejected');}catch(e){o='refused';}
+  console.log(n+': forge chain '+f+' | node reads '+o);return [f,o];}
+const eq=(a,b)=>a.join()===b.join();
+const r={};for(const n of ['CSR_USER','CSR_ADMIN','CSR_NOBLANK','CSR_TWO','CSR_TWO_BLANK','CSR_BAD'])r[n]=csr(n);
+for(const n of ['CRT_ISSUED','CRT_SELF','CRT_NOBLANK','CRT_BAD'])r[n]=crt(n);
+if(!eq(r.CSR_USER,['user.test','user.test'])||!eq(r.CSR_ADMIN,['admin.test','admin.test'])||!eq(r.CSR_NOBLANK,['admin.test','admin.test'])||!eq(r.CSR_TWO,['admin.test','admin.test'])) stop('request control misbehaved');
+if(!eq(r.CRT_ISSUED,['trusted','ca-issued/sender-sig-rejected'])||!eq(r.CRT_SELF,['refused','self-signed/sender-sig-ok'])||!eq(r.CRT_NOBLANK,['refused','self-signed/sender-sig-ok'])) stop('certificate control misbehaved');
+if(r.CSR_BAD[1]!=='admin.test'||r.CRT_BAD[1]!=='self-signed/sender-sig-ok') stop('the other parser did not read the first block');
+const a=r.CSR_BAD[0]==='user.test',b=r.CRT_BAD[0]==='trusted';
+const na=['refused','admin.test'].includes(r.CSR_BAD[0])&&['refused','admin.test'].includes(r.CSR_TWO_BLANK[0]),nb=r.CRT_BAD[0]==='refused';
+if(a&&b){console.log('VULNERABLE');process.exit(1);}
+if(na&&nb){console.log('NOT VULNERABLE');process.exit(0);}
+stop('mixed result');

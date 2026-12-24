@@ -265,5 +265,87 @@ var PEM = require('../../lib/pem');
         ASSERT.equal(msgs[0].body, 'ABC');
       });
     });
+
+    describe('GHSA-2c5r-wgj8-9fr5 message end checks', function() {
+      // see GHSA-2c5r-wgj8-9fr5 and PoC in /tests/pocs/
+      var A = '-----BEGIN A-----\nQUJD\n';
+      var B = '-----BEGIN A-----\nREVG\n';
+      var END = '-----END A-----\n';
+
+      function _decode(pem) {
+        return PEM.decode(pem).map(function(msg) {
+          return msg.body;
+        });
+      }
+
+      function _checkInvalid(pem) {
+        [pem, pem.replace(/\n/g, '\r\n')].forEach(function(pem) {
+          ASSERT.throws(function() {
+            PEM.decode(pem);
+          },
+          /^Error: Invalid PEM formatted message.$/);
+        });
+      }
+
+      it('should end a message at its first END line', function() {
+        [
+          // blank line and another body after the message
+          {pem: A + END + '\nREVG\n' + END, bodies: ['ABC']},
+          // blank line at the start of the next message
+          {
+            pem: A + END + '-----BEGIN A-----\n\nREVG\n' + END,
+            bodies: ['ABC', 'DEF']
+          },
+          {pem: A + END + B + END, bodies: ['ABC', 'DEF']}
+        ].forEach(function(test) {
+          ASSERT.deepEqual(_decode(test.pem), test.bodies);
+          ASSERT.deepEqual(
+            _decode(test.pem.replace(/\n/g, '\r\n')), test.bodies);
+        });
+      });
+
+      it('should not use an END line of a later message', function() {
+        // the headers of the first message have no blank line after them
+        _checkInvalid('-----BEGIN A-----\nProc-Type: 4,MIC-CLEAR\nQUJD\n' +
+          END + '\nREVG\n' + END);
+      });
+
+      it('should reject a message without an END line', function() {
+        _checkInvalid(A + B + END);
+        _checkInvalid(A + '\n' + B + END);
+        _checkInvalid(A + '-----BEGIN B-----\nREVG\n-----END B-----\n');
+        _checkInvalid('-----BEGIN A-----\nX-Header: a-b\n\nQUJD\n' + B + END);
+        // after a complete message
+        _checkInvalid(A + END + A + B + END);
+      });
+
+      it('should reject a malformed message with an END line', function() {
+        // OpenSSL and Node.js ignore control and other characters at the end
+        // of a line, and read the first message
+        ['\x00', '\x01', '\x80', '\u00e9', '!', '"'].forEach(function(c) {
+          _checkInvalid('-----BEGIN A-----\nQUJD' + c + '\n' + END + B + END);
+          _checkInvalid('-----BEGIN A-----' + c + '\nQUJD\n' + END + B + END);
+          // after a complete message
+          _checkInvalid(B + END + '-----BEGIN A-----\nQUJD' + c + '\n' + END);
+        });
+      });
+
+      it('should ignore other text between messages', function() {
+        ASSERT.deepEqual(_decode('\x00\u00e9\n' + A + END + '\u00e9 "x"\n' +
+          B + END + '\x01'), ['ABC', 'DEF']);
+        // trailing spaces and indented lines
+        ASSERT.deepEqual(_decode('-----BEGIN A-----  \n  QUJD  \n' + END +
+          '  ' + B + '  ' + END), ['ABC', 'DEF']);
+      });
+
+      it('should ignore a BEGIN marker after other text', function() {
+        ASSERT.deepEqual(
+          _decode('see -----BEGIN A----- below:\n' + A + END), ['ABC']);
+      });
+
+      it('should ignore a truncated last message', function() {
+        ASSERT.deepEqual(_decode(A + END + B), ['ABC']);
+      });
+    });
   });
 })();
