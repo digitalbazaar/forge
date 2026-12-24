@@ -94,6 +94,15 @@ Forge ChangeLog
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-v27q-xm59-5w47](https://github.com/digitalbazaar/forge/security/advisories/GHSA-v27q-xm59-5w47)
   - Anthropic ID: [ANT-2026-TPZ13JW4](https://red.anthropic.com/2026/cvd/findings/ANT-2026-TPZ13JW4)
+- **LOW**: X.509 name constraints bypass via multi-valued RDNs.
+  - directoryName constraints were compared without the boundaries of relative
+    distinguished names (RDNs). A certificate with the subject
+    `O=Good+OU=Evil` was accepted for a permitted subtree of `O=Good`, and
+    an excluded RDN with more than one attribute was not found if a
+    certificate had the attributes in another order.
+  - Reported by @san3ncrypt3d.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-cr65-7wx4-q5vw](https://github.com/digitalbazaar/forge/security/advisories/GHSA-cr65-7wx4-q5vw)
 
 ### Fixed
 - [x509] Scan host names only once when checking wildcards against name
@@ -118,6 +127,8 @@ Forge ChangeLog
 - [x509] Encode subject and issuer values with characters above 0xFF as
   UTF8Strings, unless they are BMPStrings. Encode such characters in
   alternative names and CRL distribution points as UTF-8.
+- [x509] Compare directoryName constraints by RDN, with the attributes of an
+  RDN in any order.
 
 ## 1.4.5 - 2026-12-13
 
