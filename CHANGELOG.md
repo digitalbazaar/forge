@@ -1,6 +1,33 @@
 Forge ChangeLog
 ===============
 
+## 1.5.0 - 2026-xx-xx
+
+### Security
+- **HIGH**: Host name check of `forge.http` ignores the names in
+  subjectAltName.
+  - The default certificate check of `http.createClient()`, which `forge.xhr`
+    uses too, compared the host of a URL only with the subject's common name.
+    Name constraints don't apply to a common name if there are DNS names in
+    subjectAltName. The holder of a CA certificate that is constrained to
+    other names could issue a certificate that was accepted for any host. The
+    `forge.tls` client example in the README had the same check. Applications
+    that copied it should update their `verify` callback. `forge.http` and
+    `forge.xhr` are not part of `require('node-forge')`.
+  - Reported by @advisory-echo, Yash Verma (@Snakeyes156) and Lukasz Mikula
+    (@0xluk3).
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-9qhm-wq3j-j774](https://github.com/digitalbazaar/forge/security/advisories/GHSA-9qhm-wq3j-j774)
+
+### Fixed
+- [http] Check the host of a URL against the DNS names in subjectAltName, with
+  support for wildcards such as `*.example.com`. The common name is only used
+  if there are no DNS names.
+  - **NOTE**: IP addresses must be in subjectAltName. Certificates that have
+    the host only in the common name are rejected if they have other DNS names,
+    or if the host is an IP address. Browsers, Node.js and OpenSSL do the same.
+- [docs] Check subjectAltName in the `forge.tls` client example.
+
 ## 1.4.6 - 2026-12-26
 
 ### Security
