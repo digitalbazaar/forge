@@ -914,6 +914,190 @@ require('../../lib/util');
       });
     });
 
+    describe('fatal alerts', function() {
+      // see GHSA-7v6x-962f-pq9p and PoC in /tests/pocs/
+      function createKeys() {
+        var keys = forge.pki.rsa.generateKeyPair(512);
+        var cert = forge.pki.createCertificate();
+        cert.publicKey = keys.publicKey;
+        cert.serialNumber = '01';
+        cert.validity.notBefore = new Date();
+        cert.validity.notAfter = new Date();
+        cert.validity.notAfter.setFullYear(
+          cert.validity.notBefore.getFullYear() + 1);
+        cert.setSubject([{name: 'commonName', value: 'test'}]);
+        cert.setIssuer([{name: 'commonName', value: 'test'}]);
+        cert.sign(keys.privateKey);
+        return {
+          cert: forge.pki.certificateToPem(cert),
+          key: forge.pki.privateKeyToPem(keys.privateKey)
+        };
+      }
+
+      var serverKeys = createKeys();
+      var clientKeys = createKeys();
+
+      // splits data into the alert records and the other records
+      function split(bytes) {
+        var rval = {alerts: '', others: ''};
+        for(var i = 0; i < bytes.length;) {
+          var length = 5 + (bytes.charCodeAt(i + 3) << 8) +
+            bytes.charCodeAt(i + 4);
+          var record = bytes.substr(i, length);
+          if(record.charCodeAt(0) === forge.tls.ContentType.alert) {
+            rval.alerts += record;
+          } else {
+            rval.others += record;
+          }
+          i += length;
+        }
+        return rval;
+      }
+
+      // connects a client to a server that ignores alerts; the client's
+      // tlsDataReady handler passes the server's reply to process()
+      // options:
+      //   trusted: true if the client trusts the server certificate
+      //   verifyClient: verifyClient option of the server
+      //   cache: session cache of the client
+      //   close: true to close the client when it gets data
+      //   throwOnAlert: true to throw when the client sends an alert
+      function connect(options) {
+        var log = {
+          connected: 0,
+          data: '',
+          serverData: '',
+          errors: [],
+          serverErrors: [],
+          // the fail flag of each side when it sends an alert
+          fail: [],
+          serverFail: []
+        };
+        var reply = '';
+
+        var server = forge.tls.createConnection({
+          server: true,
+          caStore: [],
+          verifyClient: options.verifyClient || false,
+          getCertificate: function() {
+            return serverKeys.cert;
+          },
+          getPrivateKey: function() {
+            return serverKeys.key;
+          },
+          connected: function(c) {
+            c.prepare('response');
+          },
+          tlsDataReady: function(c) {
+            var bytes = c.tlsData.getBytes();
+            if(split(bytes).alerts) {
+              log.serverFail.push(c.fail);
+            }
+            reply += bytes;
+          },
+          dataReady: function(c) {
+            log.serverData += c.data.getBytes();
+          },
+          closed: function() {},
+          error: function(c, error) {
+            log.serverErrors.push(error.message);
+          }
+        });
+
+        var client = forge.tls.createConnection({
+          server: false,
+          caStore: options.trusted ? [serverKeys.cert] : [],
+          sessionCache: options.cache || null,
+          getCertificate: function() {
+            return clientKeys.cert;
+          },
+          getPrivateKey: function() {
+            return clientKeys.key;
+          },
+          connected: function(c) {
+            log.connected++;
+            c.prepare('request');
+          },
+          tlsDataReady: function(c) {
+            var records = split(c.tlsData.getBytes());
+            if(records.alerts) {
+              log.fail.push(c.fail);
+              if(options.throwOnAlert) {
+                throw new Error('write failed');
+              }
+            }
+            reply = '';
+            if(records.others) {
+              server.process(records.others);
+            }
+            c.process(reply);
+          },
+          dataReady: function(c) {
+            log.data += c.data.getBytes();
+            if(options.close) {
+              c.close();
+            }
+          },
+          closed: function() {},
+          error: function(c, error) {
+            log.errors.push(error.message);
+          }
+        });
+        try {
+          client.handshake();
+        } catch(ex) {
+          log.thrown = ex.message;
+        }
+        log.client = client;
+        return log;
+      }
+
+      function checkRefused(log) {
+        ASSERT.equal(log.connected, 0);
+        ASSERT.equal(log.data, '');
+        ASSERT.equal(log.serverData, '');
+        ASSERT.deepEqual(log.errors, ['Certificate is not trusted.']);
+        ASSERT.deepEqual(log.fail, [true]);
+      }
+
+      it('should connect when replies are processed synchronously',
+        function() {
+          var log = connect({trusted: true});
+          ASSERT.equal(log.connected, 1);
+          ASSERT.equal(log.data, 'response');
+          ASSERT.equal(log.serverData, 'request');
+          ASSERT.deepEqual(log.errors, []);
+        });
+
+      it('should not continue after refusing a server', function() {
+        checkRefused(connect({trusted: false}));
+      });
+
+      it('should not cache the session of a refused server', function() {
+        var cache = forge.tls.createSessionCache();
+        connect({trusted: true, close: true, cache: cache});
+        ASSERT.equal(cache.order.length, 1);
+
+        cache = forge.tls.createSessionCache();
+        checkRefused(connect({trusted: false, close: true, cache: cache}));
+        ASSERT.equal(cache.order.length, 0);
+      });
+
+      it('should fail before sending an alert as server', function() {
+        var log = connect({trusted: true, verifyClient: true});
+        ASSERT.deepEqual(log.serverErrors, ['Certificate is not trusted.']);
+        ASSERT.deepEqual(log.serverFail, [true]);
+        ASSERT.equal(log.serverData, '');
+      });
+
+      it('should fail if sending the alert throws', function() {
+        var log = connect({trusted: false, throwOnAlert: true});
+        ASSERT.equal(log.thrown, 'write failed');
+        checkRefused(log);
+        ASSERT.equal(log.client.fail, true);
+      });
+    });
+
     describe('session cache', function() {
       // see GHSA-7748-3pxh-4r6r and PoC in /tests/pocs/
       // warning close_notify alert
