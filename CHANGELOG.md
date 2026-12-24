@@ -1,6 +1,25 @@
 Forge ChangeLog
 ===============
 
+## 1.4.6 - 2026-xx-xx
+
+### Security
+- **HIGH**: Denial of service via long host names in X.509 name constraint
+  checks.
+  - The wildcard checks added in 1.4.5 for GHSA-v534-89xw-5wvm scanned a
+    host name again for each `*` in a commonName, and for each excluded
+    dNSName subtree. A certificate chain with a very long host name (hundreds
+    of kilobytes), or a long one and many excluded subtrees, blocks
+    `pki.verifyCertificateChain()` for seconds. The chain does not need to
+    be trusted, so TLS peers can send one. Only 1.4.5 is affected.
+  - Reported by @manus-pi.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-54mv-5qqw-jjmg](https://github.com/digitalbazaar/forge/security/advisories/GHSA-54mv-5qqw-jjmg)
+
+### Fixed
+- [x509] Scan host names only once when checking wildcards against name
+  constraints in `pki.verifyCertificateChain()`.
+
 ## 1.4.5 - 2026-12-13
 
 ### Security
