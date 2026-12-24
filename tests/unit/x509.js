@@ -2838,6 +2838,106 @@ var UTIL = require('../../lib/util');
       });
     });
 
+    describe('directoryNames with multi-valued RDNs', function() {
+      // see GHSA-cr65-7wx4-q5vw
+      // creates a name from an array of RDNs, that are arrays of
+      // [short name, value]
+      function _name(rdns) {
+        return ASN1.create(ASN1.Class.UNIVERSAL, ASN1.Type.SEQUENCE, true,
+          rdns.map(function(rdn) {
+            return ASN1.create(ASN1.Class.UNIVERSAL, ASN1.Type.SET, true,
+              rdn.map(function(attr) {
+                var name = PKI.distinguishedNameToAsn1(
+                  {attributes: [{type: PKI.oids[
+                    {O: 'organizationName', OU: 'organizationalUnitName',
+                      CN: 'commonName'}[attr[0]]], value: attr[1]}]});
+                return name.value[0].value[0];
+              }));
+          }));
+      }
+
+      var subtree = function(tag, rdns) {
+        return ASN1.create(ASN1.Class.CONTEXT_SPECIFIC, tag, true, [
+          ASN1.create(ASN1.Class.UNIVERSAL, ASN1.Type.SEQUENCE, true, [
+            ASN1.create(
+              ASN1.Class.CONTEXT_SPECIFIC, 4, true, [_name(rdns)])
+          ])
+        ]);
+      };
+
+      // verifies a certificate with a subject under a CA with one subtree
+      function _verify(tag, base, subject) {
+        var ca = issue({
+          subject: dn('CA'), issuer: rootDn, ca: true, extensions: [{
+            id: '2.5.29.30',
+            value: ASN1.create(ASN1.Class.UNIVERSAL, ASN1.Type.SEQUENCE, true,
+              [subtree(tag, base)])
+          }]
+        });
+        var leaf = PKI.certificateToAsn1(
+          issue({subject: dn('leaf'), issuer: dn('CA')}));
+        // change the subject and sign again
+        var tbs = leaf.value[0];
+        tbs.value[5] = _name(subject);
+        var md = MD.sha256.create();
+        md.update(ASN1.toDer(tbs).getBytes());
+        leaf.value[2].value = '\x00' + keys.privateKey.sign(md);
+        leaf = PKI.certificateFromAsn1(
+          ASN1.fromDer(ASN1.toDer(leaf).getBytes()));
+        try {
+          return PKI.verifyCertificateChain(caStore, [leaf, ca]);
+        } catch(e) {
+          ASSERT.equal(e.error, PKI.certificateError.bad_certificate);
+          ASSERT.equal(e.nameType, 'directoryName');
+          return false;
+        }
+      }
+
+      var O = ['O', 'Good'];
+      var OU = ['OU', 'Sales'];
+      var CN = ['CN', 'leaf'];
+
+      it('should check permitted subtrees', function() {
+        // same RDNs, in any order and with any case
+        ASSERT.equal(_verify(0, [[O]], [[O], [CN]]), true);
+        ASSERT.equal(_verify(0, [[O], [OU]], [[O], [OU], [CN]]), true);
+        ASSERT.equal(_verify(0, [[O, OU]], [[O, OU], [CN]]), true);
+        ASSERT.equal(_verify(0, [[O, OU]], [[OU, O], [CN]]), true);
+        ASSERT.equal(
+          _verify(0, [[O, OU]], [[['OU', 'SALES'], O], [CN]]), true);
+        // other attributes in an RDN
+        ASSERT.equal(_verify(0, [[O]], [[O, OU], [CN]]), false);
+        ASSERT.equal(_verify(0, [[O, OU]], [[O, O], [CN]]), false);
+        ASSERT.equal(_verify(0, [[O, O]], [[O, OU], [CN]]), false);
+        ASSERT.equal(_verify(0, [[O, OU]], [[O, ['OU', 'x']]]), false);
+        // other RDN boundaries
+        ASSERT.equal(_verify(0, [[O], [OU]], [[O, OU], [CN]]), false);
+        ASSERT.equal(_verify(0, [[O, OU]], [[O], [OU], [CN]]), false);
+      });
+
+      it('should check excluded subtrees', function() {
+        ASSERT.equal(_verify(1, [[O]], [[O], [CN]]), false);
+        ASSERT.equal(_verify(1, [[O, OU]], [[O, OU], [CN]]), false);
+        // in any order
+        ASSERT.equal(_verify(1, [[O, OU]], [[OU, O], [CN]]), false);
+        // with more attributes
+        ASSERT.equal(_verify(1, [[O]], [[O, OU], [CN]]), false);
+        ASSERT.equal(_verify(1, [[O]], [[OU, O], [CN]]), false);
+        // others
+        ASSERT.equal(_verify(1, [[O, OU]], [[O], [CN]]), true);
+        ASSERT.equal(_verify(1, [[O]], [[['O', 'x']], [CN]]), true);
+        ASSERT.equal(_verify(1, [[O]], [[OU], [O], [CN]]), true);
+      });
+
+      it('should not change parsed attributes', function() {
+        var attributes = PKI.RDNAttributesAsArray(_name([[O, OU], [CN]]));
+        ASSERT.deepEqual(Object.keys(attributes), ['0', '1', '2']);
+        ASSERT.deepEqual(attributes.map(function(attr) {
+          return attr.shortName + '=' + attr.value;
+        }), ['O=Good', 'OU=Sales', 'CN=leaf']);
+      });
+    });
+
     it('should check every subjectAltName extension', function() {
       var ca = issue({
         subject: dn('CA'), issuer: rootDn, ca: true, raw: true,
