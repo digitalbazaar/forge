@@ -1,4 +1,5 @@
 var ASSERT = require('assert');
+var ASN1 = require('../../lib/asn1');
 var PKI = require('../../lib/pki');
 
 (function() {
@@ -149,6 +150,36 @@ var PKI = require('../../lib/pki');
       var csr = PKI.certificationRequestFromPem(pem);
       ASSERT.equal(csr.signatureParameters.saltLength, 200);
       ASSERT.ok(csr.verify());
+    });
+
+    it('should verify the received bytes of a request', function() {
+      // see GHSA-4f24-j528-49r3
+      var keys = {
+        privateKey: PKI.privateKeyFromPem(_pem.privateKey),
+        publicKey: PKI.publicKeyFromPem(_pem.publicKey)
+      };
+      var csr = PKI.createCertificationRequest();
+      csr.publicKey = keys.publicKey;
+      csr.setSubject([{name: 'commonName', value: 'a'}]);
+      csr.sign(keys.privateKey);
+      var parts = PKI.certificationRequestToAsn1(csr).value.map(function(obj) {
+        return ASN1.toDer(obj).getBytes();
+      });
+      function _sequence(der) {
+        return '\x30\x82' +
+          String.fromCharCode(der.length >> 8, der.length & 0xFF) + der;
+      }
+      function _verify(info) {
+        var obj = ASN1.fromDer(_sequence(info + parts[1] + parts[2]));
+        var verified = PKI.certificationRequestFromAsn1(obj).verify();
+        ASSERT.equal(
+          PKI.certificationRequestFromAsn1(obj, true).verify(), verified);
+        return verified;
+      }
+      ASSERT.equal(_verify(parts[0]), true);
+      // version 0 as 0000
+      var info = parts[0].slice(parts[0].indexOf('\x02\x01\x00') + 3);
+      ASSERT.equal(_verify(_sequence('\x02\x02\x00\x00' + info)), false);
     });
   });
 })();

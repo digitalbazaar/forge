@@ -1383,6 +1383,21 @@ var UTIL = require('../../lib/util');
         ASSERT.ok(reads < 10 * n, 'reads: ' + reads);
       });
 
+      it('should keep the received bytes of a SEQUENCE', function() {
+        // a non-minimal length and a nested SEQUENCE
+        var inner = '\x30\x81\x03\x02\x01\x05';
+        var der = '\x30\x06' + inner;
+        var buffer = UTIL.createBuffer('\x00' + der + '\x01');
+        buffer.getByte();
+        var obj = ASN1.fromDer(buffer, {parseAllBytes: false});
+        ASSERT.equal(obj.receivedBytes, der);
+        ASSERT.equal(obj.value[0].receivedBytes, inner);
+        ASSERT.equal(buffer.bytes(), '\x01');
+        // toDer is not changed, and the property is not enumerable
+        ASSERT.equal(ASN1.toDer(obj).toHex(), '30053003020105');
+        ASSERT.equal(Object.keys(obj).indexOf('receivedBytes'), -1);
+      });
+
       it('should convert indefinite length seq from BER', function() {
         _asn1Test({
           init: function(b) {
