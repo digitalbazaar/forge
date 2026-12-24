@@ -133,6 +133,9 @@ Forge ChangeLog
   `cert.getExtension()`, for example 2.5.29.19 over 2.5.29.10 for
   `basicConstraints`. A deprecated extension is still returned if it is the
   only one. Reported by @toyo99-rgb.
+- [x509] Read RSASSA-PSS salt lengths of 128 or more correctly. Valid
+  signatures of certificates and certification requests with such a salt length
+  failed to verify.
 
 ## 1.4.5 - 2026-12-13
 
