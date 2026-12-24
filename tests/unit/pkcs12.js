@@ -424,6 +424,35 @@ var UTIL = require('../../lib/util');
           _encryptedKey(2048, '3des'), password));
       });
 
+      it('should reject PBE iteration counts below 1', function() {
+        // 0, -1, 2^31, 2^32 + 1 (was read as 1)
+        ['00', 'ff', '0080000000', '0100000001'].forEach(function(hex) {
+          var error = /iteration count must be >= 1|Integer too large/;
+          // PBES2: EncryptedPrivateKeyInfo.encryptionAlgorithm, parameters,
+          // keyDerivationFunc, parameters, iterationCount
+          var obj = _encryptedKey(1, 'aes128');
+          var count = obj.value[0].value[1].value[0].value[1].value[1];
+          ASSERT.equal(count.value, '\x01');
+          count.value = UTIL.hexToBytes(hex);
+          ASSERT.throws(function() {
+            PKI.decryptPrivateKeyInfo(obj, password);
+          }, error);
+
+          // PKCS#12 PBE
+          obj = _encryptedKey(1, '3des');
+          count = obj.value[0].value[1].value[1];
+          ASSERT.equal(count.value, '\x01');
+          count.value = UTIL.hexToBytes(hex);
+          ASSERT.throws(function() {
+            PKI.decryptPrivateKeyInfo(obj, password);
+          }, error);
+        });
+        ASSERT.ok(
+          PKI.decryptPrivateKeyInfo(_encryptedKey(1, 'aes128'), password));
+        ASSERT.ok(
+          PKI.decryptPrivateKeyInfo(_encryptedKey(1, '3des'), password));
+      });
+
       it('should not limit the count used to encrypt', function() {
         forge.pbe.maxIterations = 2048;
         var pfx = _pfx(2049);

@@ -152,6 +152,23 @@ Forge ChangeLog
 - [tls] Don't call `connected` after `closed` if the peer closes the connection
   while the last handshake message is sent, and don't call `error` twice if a
   client certificate can't be sent.
+- [util] Reject a misplaced "=" in `util.decode64()`, which is also used to
+  read PEM.
+  - **NOTE**: This includes text with too many "=" at the end, such as
+    "QUJD=". It was decoded with additional bytes after the data. Text
+    without padding, and base64 values that follow each other, are decoded as
+    before.
+- [asn1] Reject characters above 0xFF in `asn1.fromDer()`, and in
+  `asn1.toDer()` for all types except BMPString. Such characters are not
+  bytes, and were converted differently by the hash functions.
+  - **NOTE**: Text in ASN.1 objects that are created with `asn1.create()` must
+    be encoded, for example with `util.encodeUtf8()`. Subject, issuer and
+    alternative names of certificates are encoded by node-forge.
+- [pbe] Reject PBES2 and PKCS#12 PBE iteration counts below 1 or above 32
+  bits. Some were read as 1.
+- [x509] If both an `id` and a `name` are passed to `cert.getExtension()`,
+  return only an extension that matches both. An extension without a name is
+  still found by its `id`.
 
 ## 1.4.6 - 2026-12-26
 

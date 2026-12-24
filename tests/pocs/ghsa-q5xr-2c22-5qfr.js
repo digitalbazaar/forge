@@ -4,7 +4,7 @@
 //
 // Stephan Lipp (@sphl, Ada Logics), found with Anthropic's Claude
 //
-// Regression tests: tests/unit/util.js ("should only decode base64 to bytes").
+// Regression tests: tests/unit/util.js ("should reject misplaced "=" in base64").
 //
 // Run: node tests/pocs/ghsa-q5xr-2c22-5qfr.js .
 

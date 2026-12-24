@@ -2454,6 +2454,18 @@ var UTIL = require('../../lib/util');
       ASSERT.equal(cert.getExtension('b'), null);
       ASSERT.equal(cert.getExtension({id: '1.2.3.6'}), null);
     });
+
+    it('should match both an id and a name', function() {
+      var name = 'basicConstraints';
+      var old = {id: '2.5.29.10', name: name, value: NULL};
+      var other = {id: '1.2.3.4', value: NULL};
+      var cert = _create([old, other]);
+      ASSERT.equal(cert.getExtension({id: '2.5.29.19', name: name}), null);
+      ASSERT.equal(cert.getExtension({id: old.id, name: 'keyUsage'}), null);
+      ASSERT.equal(cert.getExtension({id: old.id, name: name}), old);
+      // an extension without a name
+      ASSERT.equal(cert.getExtension({id: other.id, name: 'a'}), other);
+    });
   });
 
   describe('invalid validity dates', function() {

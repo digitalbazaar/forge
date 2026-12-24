@@ -1519,6 +1519,52 @@ var UTIL = require('../../lib/util');
         });
       });
 
+      // see GHSA-gf9w-p28v-g2cc and PoC in /tests/pocs/
+      it('should reject DER with characters above 0xFF', function() {
+        var error = /ASN.1 data contains a character above 0xFF/;
+        [
+          // value, tag, value in a sequence
+          '\x04\x02a\u0162', '\u0104\x01a', '\x30\x03\x04\x01\u0161'
+        ].forEach(function(der) {
+          ASSERT.throws(function() {
+            ASN1.fromDer(der);
+          }, error);
+          ASSERT.throws(function() {
+            ASN1.fromDer(UTIL.createBuffer(der));
+          }, error);
+        });
+
+        // all bytes are fine
+        ASSERT.equal(ASN1.fromDer('\x04\x02\x00\xff').value, '\x00\xff');
+        // so is anything after the parsed bytes
+        var buffer = UTIL.createBuffer('\x04\x01a\u0162');
+        var obj = ASN1.fromDer(buffer, {parseAllBytes: false});
+        ASSERT.equal(obj.value, 'a');
+        ASSERT.equal(buffer.bytes(), '\u0162');
+      });
+
+      it('should not convert characters above 0xFF to DER', function() {
+        function _toHex(type, value) {
+          return ASN1.toDer(ASN1.create(
+            ASN1.Class.UNIVERSAL, ASN1.Type.SEQUENCE, true, [
+              ASN1.create(ASN1.Class.UNIVERSAL, type, false, value)
+            ])).toHex();
+        }
+        [
+          ASN1.Type.OCTETSTRING, ASN1.Type.PRINTABLESTRING, ASN1.Type.UTF8,
+          ASN1.Type.INTEGER
+        ].forEach(function(type) {
+          ASSERT.throws(function() {
+            _toHex(type, 'a\u0162');
+          }, /ASN.1 data contains a character above 0xFF/);
+        });
+
+        ASSERT.equal(_toHex(ASN1.Type.OCTETSTRING, 'a\xff'), '3004040261ff');
+        // a BMPString has 16-bit characters
+        ASSERT.equal(
+          _toHex(ASN1.Type.BMPSTRING, 'a\u0162'), '30061e0400610162');
+      });
+
       // TODO: how minimal should INTEGERs be encoded?
       // .. fromDer will create the full integer
       // .. toDer will remove only first byte if possible
