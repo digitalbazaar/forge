@@ -129,6 +129,10 @@ Forge ChangeLog
   alternative names and CRL distribution points as UTF-8.
 - [x509] Compare directoryName constraints by RDN, with the attributes of an
   RDN in any order.
+- [x509] Prefer current extensions over deprecated ones with the same name in
+  `cert.getExtension()`, for example 2.5.29.19 over 2.5.29.10 for
+  `basicConstraints`. A deprecated extension is still returned if it is the
+  only one. Reported by @toyo99-rgb.
 
 ## 1.4.5 - 2026-12-13
 
