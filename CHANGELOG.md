@@ -30,6 +30,27 @@ Forge ChangeLog
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-7v6x-962f-pq9p](https://github.com/digitalbazaar/forge/security/advisories/GHSA-7v6x-962f-pq9p)
   - Anthropic ID: [ANT-2026-TQT4E8CF](https://red.anthropic.com/2026/cvd/findings/ANT-2026-TQT4E8CF)
+- **HIGH**: TLS server certificate verification bypass via sessions of other
+  hosts.
+  - A TLS client offered the first session in its session cache to any server.
+    No certificate is verified when a session is resumed, so a host that the
+    client connected to before could impersonate another one. Only clients
+    that use one `tls.createSessionCache()` for connections to different
+    hosts are affected.
+  - Reported by:
+    - Bhabani Sankar Das (@007bsd).
+    - @inanna-malick.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-wh4r-fjr5-fj52](https://github.com/digitalbazaar/forge/security/advisories/GHSA-wh4r-fjr5-fj52)
+- **MODERATE**: TLS client certificate requirement bypass via session
+  resumption.
+  - A TLS server with `verifyClient` set to `true` resumed sessions that were
+    established without a client certificate. Only servers that share a
+    session cache with a server that does not require a client certificate are
+    affected.
+  - Reported by @inanna-malick.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-w9q8-q27m-pgqx](https://github.com/digitalbazaar/forge/security/advisories/GHSA-w9q8-q27m-pgqx)
 
 ### Fixed
 - [x509] Scan host names only once when checking wildcards against name
@@ -37,6 +58,12 @@ Forge ChangeLog
 - [tls] Mark a connection as failed before sending a fatal alert, so that
   nothing more is processed. If sending the alert throws, still call the
   `error` handler and close the connection.
+- [tls] Only resume a TLS session as a client if it was established with the
+  same `virtualHost`, and as a server with `verifyClient` set to `true` if it
+  was established with a client certificate. Otherwise, a full handshake is
+  done. Without a `virtualHost`, a client only resumes a session if its ID is
+  passed to `handshake()`.
+- [tls] Don't add a session to a session cache twice.
 
 ## 1.4.5 - 2026-12-13
 

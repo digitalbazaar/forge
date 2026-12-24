@@ -1121,6 +1121,7 @@ require('../../lib/util');
         return forge.tls.createConnection({
           server: false,
           sessionCache: cache,
+          virtualHost: 'server',
           verify: function() {
             return true;
           },
@@ -1256,6 +1257,199 @@ require('../../lib/util');
           client.handshake();
           ASSERT.deepEqual(log.errors, []);
         });
+    });
+
+    describe('session resumption checks', function() {
+      // see GHSA-wh4r-fjr5-fj52, GHSA-w9q8-q27m-pgqx and PoC in
+      // /tests/pocs/
+      function _createKeys(name) {
+        var keys = forge.pki.rsa.generateKeyPair(512);
+        var cert = forge.pki.createCertificate();
+        cert.publicKey = keys.publicKey;
+        cert.serialNumber = '01';
+        cert.validity.notBefore = new Date();
+        cert.validity.notAfter = new Date();
+        cert.validity.notAfter.setFullYear(
+          cert.validity.notBefore.getFullYear() + 1);
+        cert.setSubject([{name: 'commonName', value: name}]);
+        cert.setIssuer([{name: 'commonName', value: name}]);
+        cert.sign(keys.privateKey);
+        return {
+          cert: forge.pki.certificateToPem(cert),
+          key: forge.pki.privateKeyToPem(keys.privateKey)
+        };
+      }
+
+      var serverKeys = _createKeys('server');
+      var clientKeys = _createKeys('client');
+      var cache;
+      var serverCache;
+
+      beforeEach(function() {
+        cache = forge.tls.createSessionCache();
+        serverCache = forge.tls.createSessionCache();
+      });
+
+      // makes a connection and closes it
+      // options:
+      //   virtualHost: virtualHost option of the client
+      //   sessionId: session ID to pass to handshake()
+      //   verifyClient: verifyClient option of the server
+      //   noClientCertificate: true if the client has no certificate
+      function _connect(options) {
+        var log = {verified: 0, connected: 0, errors: []};
+        var end = {};
+        end.client = forge.tls.createConnection({
+          server: false,
+          caStore: [serverKeys.cert],
+          sessionCache: cache,
+          virtualHost: options.virtualHost,
+          verify: function(c, verified) {
+            log.verified++;
+            return verified;
+          },
+          getCertificate: function() {
+            return options.noClientCertificate ? null : clientKeys.cert;
+          },
+          getPrivateKey: function() {
+            return clientKeys.key;
+          },
+          connected: function() {
+            log.connected++;
+          },
+          tlsDataReady: function(c) {
+            end.server.process(c.tlsData.getBytes());
+          },
+          dataReady: function() {},
+          closed: function() {},
+          error: function(c, error) {
+            log.errors.push(error.message);
+          }
+        });
+        end.server = forge.tls.createConnection({
+          server: true,
+          caStore: [clientKeys.cert],
+          sessionCache: serverCache,
+          verifyClient: options.verifyClient,
+          getCertificate: function() {
+            return serverKeys.cert;
+          },
+          getPrivateKey: function() {
+            return serverKeys.key;
+          },
+          connected: function(c) {
+            log.connected++;
+            log.peer = c.peerCertificate;
+          },
+          tlsDataReady: function(c) {
+            end.client.process(c.tlsData.getBytes());
+          },
+          dataReady: function() {},
+          closed: function() {},
+          error: function(c, error) {
+            log.errors.push(error.message);
+          }
+        });
+        end.client.handshake(options.sessionId);
+        log.resumed = log.connected === 2 && end.client.session.resuming;
+        log.sessionId = end.client.session && end.client.session.id;
+        end.client.close();
+        end.server.close();
+        return log;
+      }
+
+      function _checkResumed(log, resumed) {
+        ASSERT.deepEqual(log.errors, []);
+        ASSERT.equal(log.connected, 2);
+        ASSERT.equal(log.resumed, resumed);
+        // the certificate is verified in every full handshake
+        ASSERT.equal(log.verified, resumed ? 0 : 1);
+      }
+
+      it('should only resume a session with the same host', function() {
+        _checkResumed(_connect({virtualHost: 'a.test'}), false);
+        _checkResumed(_connect({virtualHost: 'b.test'}), false);
+        ASSERT.equal(cache.order.length, 2);
+        // finds the session of each host
+        _checkResumed(_connect({virtualHost: 'b.test'}), true);
+        _checkResumed(_connect({virtualHost: 'a.test'}), true);
+        _checkResumed(_connect({virtualHost: 'a.test'}), true);
+        ASSERT.equal(cache.order.length, 2);
+      });
+
+      it('should check the host of a session given by its ID', function() {
+        var id = _connect({virtualHost: 'a.test'}).sessionId;
+        _checkResumed(
+          _connect({virtualHost: 'b.test', sessionId: id}), false);
+        _checkResumed(_connect({sessionId: id}), false);
+        _checkResumed(_connect({virtualHost: 'a.test', sessionId: id}), true);
+      });
+
+      it('should only resume without a host by session ID', function() {
+        var log = _connect({});
+        _checkResumed(log, false);
+        _checkResumed(_connect({}), false);
+        _checkResumed(_connect({sessionId: log.sessionId}), true);
+      });
+
+      it('should not resume a session without a known host', function() {
+        _connect({virtualHost: 'a.test'});
+        delete cache.cache[cache.order[0]].virtualHost;
+        _checkResumed(_connect({virtualHost: 'a.test'}), false);
+      });
+
+      it('should require a client certificate to resume', function() {
+        [false, 'optional'].forEach(function(verifyClient) {
+          // a server that does not require a client certificate
+          var log = _connect({
+            virtualHost: 'a.test', verifyClient: verifyClient,
+            noClientCertificate: true
+          });
+          _checkResumed(log, false);
+          // one that does, with the same session cache
+          log = _connect({
+            virtualHost: 'a.test', verifyClient: true,
+            noClientCertificate: true
+          });
+          ASSERT.ok(
+            log.errors.indexOf('No client certificate provided.') !== -1);
+          ASSERT.equal(log.connected, 0);
+          cache = forge.tls.createSessionCache();
+          serverCache = forge.tls.createSessionCache();
+        });
+      });
+
+      it('should resume sessions with a client certificate', function() {
+        var options = {virtualHost: 'a.test', verifyClient: true};
+        var log = _connect(options);
+        _checkResumed(log, false);
+        ASSERT.ok(log.peer);
+        // more than once
+        _checkResumed(_connect(options), true);
+        _checkResumed(_connect(options), true);
+      });
+
+      it('should ask for a client certificate instead of resuming',
+        function() {
+          var options = {virtualHost: 'a.test'};
+          _checkResumed(_connect(options), false);
+          options.verifyClient = true;
+          var log = _connect(options);
+          _checkResumed(log, false);
+          ASSERT.ok(log.peer);
+        });
+
+      it('should not use sessions of a client as a server', function() {
+        // a server that this client connected to knows the session
+        _connect({virtualHost: 'a.test'});
+        var client = cache;
+        cache = serverCache;
+        serverCache = client;
+        cache.cache[cache.order[0]].virtualHost = 'a.test';
+        var log = _connect({virtualHost: 'a.test', verifyClient: true});
+        _checkResumed(log, false);
+        ASSERT.ok(log.peer);
+      });
     });
   });
 })();
