@@ -185,6 +185,17 @@ Forge ChangeLog
     `new Uint8Array(x.buffer, x.byteOffset, x.byteLength)`. To read data that
     was encrypted with one before, use `new Uint8Array(x)`, which has the same
     bytes as were used, or no additional data for a `DataView`.
+- [x509] Ignore the unused bits of the BIT STRINGs in the `keyUsage` and
+  `nsCertType` extensions. A certificate with nonzero unused bits could be
+  read as if it had more key usages, such as `keyCertSign`. Values that are
+  not a BIT STRING have no flags.
+- [asn1] Return an invalid date from `asn1.utcTimeToDate()` and
+  `asn1.generalizedTimeToDate()` for times that are out of range, such as
+  month 13. They were adjusted to another date.
+  `pki.verifyCertificateChain()` rejects certificates with such dates.
+- [asn1] Read the minutes of a time offset such as `+0530`. They were wrong
+  unless written as `+05'30'`. Certificates must use GMT, without an offset.
+- [pkcs7] Reject a `signingTime` attribute that is not a valid date.
 
 ## 1.4.6 - 2026-12-26
 

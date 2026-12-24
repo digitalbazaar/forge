@@ -340,6 +340,68 @@ var UTIL = require('../../lib/util');
     })();
 
     (function() {
+      it('should read the minutes of a time offset', function() {
+        [
+          ['110223123456+0530', '2011-02-23T07:04:56.000Z'],
+          ['110223123456-0545', '2011-02-23T18:19:56.000Z'],
+          ['1102231234+0530', '2011-02-23T07:04:00.000Z'],
+          ["110223123456+05'30'", '2011-02-23T07:04:56.000Z'],
+          ["110223123456-05'45'", '2011-02-23T18:19:56.000Z']
+        ].forEach(function(test) {
+          ASSERT.equal(
+            ASN1.utcTimeToDate(test[0]).toISOString(), test[1], test[0]);
+        });
+        [
+          ['20110223123456+0530', '2011-02-23T07:04:56.000Z'],
+          ['20110223123456.5-0545', '2011-02-23T18:19:56.500Z'],
+          ["20110223123456+05'30'", '2011-02-23T07:04:56.000Z']
+        ].forEach(function(test) {
+          ASSERT.equal(ASN1.generalizedTimeToDate(test[0]).toISOString(),
+            test[1], test[0]);
+        });
+        // invalid offsets and fractions
+        ['110223123456+2400', '110223123456+0060', '110223123456+05'].forEach(
+          function(time) {
+            ASSERT.ok(isNaN(ASN1.utcTimeToDate(time).getTime()), time);
+          });
+        ['20110223123456+9999', '20110223123456.e9Z',
+          '20110223123456.Z'].forEach(function(time) {
+          ASSERT.ok(isNaN(ASN1.generalizedTimeToDate(time).getTime()), time);
+        });
+        // not an exponent
+        ASSERT.equal(ASN1.generalizedTimeToDate(
+          '20110223123456.1e9Z').toISOString(), '2011-02-23T12:34:56.100Z');
+      });
+
+      it('should not adjust times that are out of range', function() {
+        // see issue #1177
+        [
+          '261301000000Z', '260001000000Z', '260100000000Z', '260132000000Z',
+          '260229000000Z', '260431000000Z', '260101240000Z', '260101006000Z',
+          '260101000061Z', '2601012400Z', '2601010060Z', '261301000000+0100',
+          'Z', ''
+        ].forEach(function(time) {
+          ASSERT.ok(isNaN(ASN1.utcTimeToDate(time).getTime()), time);
+          if(time.length === 13) {
+            time = '20' + time;
+            ASSERT.ok(isNaN(ASN1.generalizedTimeToDate(time).getTime()), time);
+          }
+        });
+        // valid times
+        function _toString(time) {
+          return (time.length > 13 ? ASN1.generalizedTimeToDate(time) :
+            ASN1.utcTimeToDate(time)).toISOString();
+        }
+        ASSERT.equal(_toString('240229235959Z'), '2024-02-29T23:59:59.000Z');
+        ASSERT.equal(_toString('2612312359Z'), '2026-12-31T23:59:00.000Z');
+        ASSERT.equal(_toString('20000229000000Z'), '2000-02-29T00:00:00.000Z');
+        ASSERT.equal(_toString('99991231235959Z'), '9999-12-31T23:59:59.000Z');
+        ASSERT.ok(isNaN(
+          ASN1.generalizedTimeToDate('21000229000000Z').getTime()));
+        // leap second
+        ASSERT.equal(_toString('161231235960Z'), '2017-01-01T00:00:00.000Z');
+      });
+
       var tests = [{
         in: '1102231234Z', // Wed Feb 23 12:34:00 UTC 2011
         out: 1298464440000

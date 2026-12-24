@@ -647,6 +647,27 @@ var UTIL = require('../../lib/util');
       ASSERT.equal(pem, _pem.signedDataWithAttrs1949GeneralizedTime);
     });
 
+    it('should reject an invalid signing-time attribute', function() {
+      ['241301000000Z', '20241301000000Z', 'junk', new Date(NaN)].forEach(
+        function(value) {
+          var p7 = PKCS7.createSignedData();
+          p7.content = UTIL.createBuffer('To be signed.', 'utf8');
+          p7.addCertificate(_pem.certificate);
+          p7.addSigner({
+            key: PKI.privateKeyFromPem(_pem.privateKey),
+            certificate: _pem.certificate,
+            digestAlgorithm: PKI.oids.sha256,
+            authenticatedAttributes: [
+              {type: forge.pki.oids.contentType, value: forge.pki.oids.data},
+              {type: forge.pki.oids.messageDigest},
+              {type: forge.pki.oids.signingTime, value: value}]
+          });
+          ASSERT.throws(function() {
+            p7.sign();
+          }, /Invalid signingTime attribute/);
+        });
+    });
+
     it('should create PKCS#7 SignedData with content-type, message-digest, ' +
       'and signing-time attributes using UTCTime (1950)', function() {
       // verify with:
