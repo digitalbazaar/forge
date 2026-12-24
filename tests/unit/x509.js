@@ -2130,6 +2130,59 @@ var UTIL = require('../../lib/util');
     });
   });
 
+  describe('deprecated extensions', function() {
+    // see GHSA-h8ww-46r2-w2qh
+    var NULL = '\x05\x00';
+
+    function _create(extensions) {
+      var cert = PKI.createCertificate();
+      cert.extensions = extensions;
+      return cert;
+    }
+
+    it('should prefer current extensions by name', function() {
+      // name, current OID, deprecated OIDs
+      [
+        ['authorityKeyIdentifier', 35, [1]],
+        ['certificatePolicies', 32, [3]],
+        ['subjectAltName', 17, [7]],
+        ['issuerAltName', 18, [8]],
+        ['basicConstraints', 19, [10, 13]],
+        ['nameConstraints', 30, [11]],
+        ['policyConstraints', 36, [12, 34]],
+        ['cRLDistributionPoints', 31, [25]],
+        ['issuingDistributionPoint', 28, [26]]
+      ].forEach(function(test) {
+        var name = test[0];
+        var current = {id: '2.5.29.' + test[1], name: name, value: NULL};
+        test[2].forEach(function(arc) {
+          var old = {id: '2.5.29.' + arc, name: name, value: NULL};
+          ASSERT.equal(PKI.oids[old.id], name);
+          ASSERT.equal(PKI.oids[current.id], name);
+          var cert = _create([old, current]);
+          ASSERT.equal(cert.getExtension(name), current);
+          ASSERT.equal(cert.getExtension({name: name}), current);
+          ASSERT.equal(
+            cert.getExtension({id: current.id, name: name}), current);
+          ASSERT.equal(_create([current, old]).getExtension(name), current);
+          // deprecated extensions are still found
+          ASSERT.equal(cert.getExtension({id: old.id}), old);
+          ASSERT.equal(_create([old]).getExtension(name), old);
+        });
+      });
+    });
+
+    it('should return the first matching extension', function() {
+      var first = {id: '1.2.3.4', name: 'a', value: NULL};
+      var second = {id: '1.2.3.5', name: 'a', value: NULL};
+      var cert = _create([first, second]);
+      ASSERT.equal(cert.getExtension('a'), first);
+      ASSERT.equal(cert.getExtension({id: '1.2.3.5'}), second);
+      ASSERT.equal(cert.getExtension('b'), null);
+      ASSERT.equal(cert.getExtension({id: '1.2.3.6'}), null);
+    });
+  });
+
   describe('nameConstraints', function() {
     var keys = {
       privateKey: PKI.privateKeyFromPem(_pem.privateKey),
@@ -2958,12 +3011,14 @@ var UTIL = require('../../lib/util');
           return {id: '2.5.29.7', altNames: altNames};
         }
         var permitted = [nameConstraints([[2, '.example.com']])];
-        // 2.5.29.7 before 2.5.29.17: getExtension() returns evil.com
+        // 2.5.29.7 before 2.5.29.17: getExtension() returns 2.5.29.17, but
+        // all names are checked
         var leaf = issue({subject: dn('leaf'), issuer: dn('CA'),
           extensions: [oldSan([{type: 2, value: 'evil.com'}]),
             san([{type: 2, value: 'www.example.com'}])]});
         ASSERT.equal(
-          leaf.getExtension('subjectAltName').altNames[0].value, 'evil.com');
+          leaf.getExtension('subjectAltName').altNames[0].value,
+          'www.example.com');
         ASSERT.equal(getError(function() {
           verifyLeaf(permitted, dn('leaf'), leaf.extensions);
         }).nameValue, 'evil.com');
