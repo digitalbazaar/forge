@@ -18,6 +18,16 @@ Forge ChangeLog
     (@0xluk3).
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-9qhm-wq3j-j774](https://github.com/digitalbazaar/forge/security/advisories/GHSA-9qhm-wq3j-j774)
+- **MODERATE**: Restrictions of an issuer in the CA store are not enforced.
+  - `pki.verifyCertificateChain()` only checked the basicConstraints and
+    keyUsage extensions of certificates in the chain. If the last certificate
+    was issued by a certificate from the CA store that is not in the chain,
+    these extensions of the issuer were ignored. The holder of the key of a
+    certificate in the CA store that is not a CA, or of a CA below one with a
+    pathLenConstraint, could issue certificates that should be rejected.
+  - Reported by @iamatownboy, @Torch4084 and @m0nk3ygod.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-j9p8-jr9h-jf4f](https://github.com/digitalbazaar/forge/security/advisories/GHSA-j9p8-jr9h-jf4f)
 
 ### Fixed
 - [http] Check the host of a URL against the DNS names in subjectAltName, with
@@ -27,6 +37,12 @@ Forge ChangeLog
     the host only in the common name are rejected if they have other DNS names,
     or if the host is an IP address. Browsers, Node.js and OpenSSL do the same.
 - [docs] Check subjectAltName in the `forge.tls` client example.
+- [x509] Check the issuer of a certificate chain in the CA store, also if it is
+  not in the chain: its basicConstraints must have the cA flag, its keyUsage the
+  keyCertSign bit, and its pathLenConstraint must not be exceeded.
+  - **NOTE**: Chains issued by such a certificate were accepted if they didn't
+    include it, and are now rejected. Missing extensions and expired issuers in
+    the CA store are still accepted.
 
 ## 1.4.6 - 2026-12-26
 

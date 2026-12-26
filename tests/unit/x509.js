@@ -2272,6 +2272,131 @@ var UTIL = require('../../lib/util');
     });
   });
 
+  describe('issuer from the CA store', function() {
+    var CA = [
+      {name: 'basicConstraints', cA: true},
+      {name: 'keyUsage', keyCertSign: true}
+    ];
+    var ROOT0 = [
+      {name: 'basicConstraints', cA: true, pathLenConstraint: 0},
+      {name: 'keyUsage', keyCertSign: true}
+    ];
+
+    function issue(subject, issuer, extensions) {
+      var cert = PKI.createCertificate();
+      cert.publicKey = PKI.publicKeyFromPem(_pem.publicKey);
+      cert.serialNumber = '01';
+      cert.validity.notBefore = new Date(2020, 0, 1);
+      cert.validity.notAfter = new Date(2030, 0, 1);
+      cert.setSubject([{name: 'commonName', value: subject}]);
+      cert.setIssuer([{name: 'commonName', value: issuer}]);
+      cert.setExtensions(extensions);
+      cert.sign(PKI.privateKeyFromPem(_pem.privateKey), MD.sha256.create());
+      return PKI.certificateFromPem(PKI.certificateToPem(cert));
+    }
+
+    function verify(store, chain, callback) {
+      return PKI.verifyCertificateChain(PKI.createCaStore(store), chain, {
+        validityCheckDate: new Date(2025, 0, 1),
+        verify: callback
+      });
+    }
+
+    function checkError(regex) {
+      return function(err) {
+        return regex.test(err.message) &&
+          err.error === PKI.certificateError.bad_certificate;
+      };
+    }
+
+    it('should reject issuers that are not a CA', function() {
+      var leaf = issue('leaf', 'root', []);
+      [
+        [{name: 'basicConstraints', cA: false}],
+        [{name: 'basicConstraints', cA: true},
+          {name: 'keyUsage', digitalSignature: true}],
+        [{name: 'keyUsage', digitalSignature: true}]
+      ].forEach(function(extensions) {
+        ['root', 'other'].forEach(function(issuer) {
+          var root = issue('root', issuer, extensions);
+          ASSERT.throws(function() {
+            verify([root], [leaf]);
+          }, checkError(/issuer in the CA store is not a CA/));
+          // also if it is in the chain
+          ASSERT.throws(function() {
+            verify([root], [leaf, root]);
+          }, checkError(/not a CA|keyUsage or basicConstraints/));
+        });
+      });
+    });
+
+    it('should enforce the pathLenConstraint of issuers', function() {
+      var root = issue('root', 'root', ROOT0);
+      var ca = issue('ca', 'root', CA);
+      var leaf = issue('leaf', 'ca', []);
+      ASSERT.throws(function() {
+        verify([root], [leaf, ca]);
+      }, checkError(/pathLenConstraint violated/));
+
+      // within the limit
+      ASSERT.equal(verify([root], [issue('leaf', 'root', [])]), true);
+      ASSERT.equal(verify([root], [ca]), true);
+      root = issue('root', 'root', [
+        {name: 'basicConstraints', cA: true, pathLenConstraint: 1}]);
+      ASSERT.equal(verify([root], [leaf, ca]), true);
+    });
+
+    it('should not count self-issued certificates', function() {
+      // such as for a key rollover
+      var root = issue('root', 'root', ROOT0);
+      var rollover = issue('root', 'root', CA);
+      ASSERT.equal(
+        verify([root], [issue('leaf', 'root', []), rollover]), true);
+    });
+
+    it('should accept issuers without the extensions', function() {
+      var leaf = issue('leaf', 'root', []);
+      ASSERT.equal(verify([issue('root', 'root', [])], [leaf]), true);
+      ASSERT.equal(verify([issue('root', 'root', [
+        {name: 'keyUsage', keyCertSign: true}])], [leaf]), true);
+      ASSERT.equal(verify([issue('root', 'root', [
+        {name: 'basicConstraints', cA: true}])], [leaf]), true);
+    });
+
+    it('should accept certificates that are in the CA store', function() {
+      var EE = [{name: 'basicConstraints', cA: false}];
+      var self = issue('self', 'self', EE);
+      ASSERT.equal(verify([self], [self]), true);
+      var leaf = issue('leaf', 'self', EE);
+      ASSERT.equal(verify([self, leaf], [leaf]), true);
+    });
+
+    it('should try all issuers with the same name', function() {
+      var root0 = issue('root', 'root', ROOT0);
+      var root = issue('root', 'root', CA);
+      var chain = [issue('leaf', 'ca', []), issue('ca', 'root', CA)];
+      ASSERT.equal(verify([root0, root], chain), true);
+      ASSERT.equal(verify([root, root0], chain), true);
+      ASSERT.throws(function() {
+        verify([root0, root0], chain);
+      }, checkError(/pathLenConstraint violated/));
+    });
+
+    it('should report the error for the last certificate', function() {
+      var chain = [issue('leaf', 'ca', []), issue('ca', 'root', CA)];
+      var calls = [];
+      ASSERT.equal(verify([issue('root', 'root', ROOT0)], chain,
+        function(verified, depth, certs) {
+          calls.push([verified, depth, certs.length]);
+          return true;
+        }), true);
+      ASSERT.deepEqual(calls, [
+        [PKI.certificateError.bad_certificate, 1, 2],
+        [true, 0, 2]
+      ].reverse());
+    });
+  });
+
   describe('nameConstraints', function() {
     var keys = {
       privateKey: PKI.privateKeyFromPem(_pem.privateKey),
