@@ -315,6 +315,14 @@ Transports
 
 Provides a native javascript client and server-side [TLS][] implementation.
 
+Certificate chains are checked with `pki.verifyCertificateChain()`. This does
+not check host names or extended key usage: a certificate for any host, or one
+that was only issued for another purpose, such as code signing, is accepted if
+its chain is valid. Check both in the `verify` callback. If a certificate has an
+extended key usage extension, `cert.getExtension('extKeyUsage')` returns it,
+with `serverAuth` and `clientAuth` set to `true` if it allows them. If the
+extension is critical, the certificate is always rejected.
+
 __Examples__
 
 ```js
