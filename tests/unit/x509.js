@@ -1745,13 +1745,15 @@ var UTIL = require('../../lib/util');
 
     it('should require basicConstraints on non-leaf certificates', function() {
       // see GHSA-2328-f5f3-gj25 and PoC in /tests/pocs/
-      function generateKeyPair() {
-        return PKI.rsa.generateKeyPair({bits: 2048, e: 0x10001});
-      }
+      // the same fixed keys for all certificates, generating keys is slow
+      var keys = {
+        privateKey: PKI.privateKeyFromPem(_pem.privateKey),
+        publicKey: PKI.publicKeyFromPem(_pem.publicKey)
+      };
 
       // 1. Create a legitimate Root CA (self-signed, with basicConstraints
       // cA=true)
-      var rootKeys = generateKeyPair();
+      var rootKeys = keys;
       var rootCert = PKI.createCertificate();
       rootCert.publicKey = rootKeys.publicKey;
       rootCert.serialNumber = '01';
@@ -1774,7 +1776,7 @@ var UTIL = require('../../lib/util');
       // 2. Create a "leaf" certificate signed by root — NO basicConstraints,
       // NO keyUsage This certificate should NOT be allowed to sign other
       // certificates
-      var leafKeys = generateKeyPair();
+      var leafKeys = keys;
       var leafCert = PKI.createCertificate();
       leafCert.publicKey = leafKeys.publicKey;
       leafCert.serialNumber = '02';
@@ -1793,7 +1795,7 @@ var UTIL = require('../../lib/util');
 
       // 3. Create a "victim" certificate signed by the leaf
       // This simulates an attacker using a non-CA cert to forge certificates
-      var victimKeys = generateKeyPair();
+      var victimKeys = keys;
       var victimCert = PKI.createCertificate();
       victimCert.publicKey = victimKeys.publicKey;
       victimCert.serialNumber = '03';
