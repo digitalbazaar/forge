@@ -136,6 +136,11 @@ Forge ChangeLog
 - [x509] Ignore names in `subjectAltName` and `issuerAltName`, and OIDs in
   `extKeyUsage`, that have the wrong tag class, and reject an extension with
   such a `critical` flag. A `critical` flag that is not one byte is critical.
+- [tls] Only resume a TLS session as a server if the client asks for the same
+  host name (SNI) as when the session was established, as required by RFC 6066.
+  Otherwise, a full handshake is done. Reported by Bhabani Sankar Das (@007bsd).
+- [docs] Document that servers that share a session cache must accept the same
+  client certificates.
 
 ## 1.4.6 - 2026-12-26
 

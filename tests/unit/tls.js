@@ -1439,6 +1439,29 @@ require('../../lib/util');
           ASSERT.ok(log.peer);
         });
 
+      it('should only resume a session for the same server name', function() {
+        // the ID of a session for a.test, sent by a client for another host
+        var options = {virtualHost: 'a.test', verifyClient: true};
+        var id = _connect(options).sessionId;
+        ['b.test', undefined].forEach(function(virtualHost) {
+          var clientCache = cache;
+          cache = forge.tls.createSessionCache();
+          var session = clientCache.cache[clientCache.order[0]];
+          cache.setSession(id, {
+            id: id, version: session.version, sp: session.sp,
+            virtualHost: virtualHost || null
+          });
+          var log = _connect({
+            virtualHost: virtualHost, sessionId: id, verifyClient: true
+          });
+          _checkResumed(log, false);
+          ASSERT.ok(log.peer);
+          cache = clientCache;
+        });
+        // still in the cache of the server for the right host
+        _checkResumed(_connect(options), true);
+      });
+
       it('should not use sessions of a client as a server', function() {
         // a server that this client connected to knows the session
         _connect({virtualHost: 'a.test'});
