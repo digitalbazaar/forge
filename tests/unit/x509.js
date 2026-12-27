@@ -1,5 +1,6 @@
 var ASSERT = require('assert');
 var ASN1 = require('../../lib/asn1');
+var JSBN = require('../../lib/jsbn');
 var MD = require('../../lib/md.all');
 var PKI = require('../../lib/pki');
 var UTIL = require('../../lib/util');
@@ -3388,6 +3389,107 @@ var UTIL = require('../../lib/util');
           delimiter: ':'
         });
       ASSERT.equal(fp, 'e5:c5:ba:57:7f:e2:4f:b8:a6:78:d8:d5:8f:53:9c:d7');
+    });
+  });
+
+  describe('signature checks of a chain', function() {
+    // number of signature checks
+    var checks;
+
+    beforeEach(function() {
+      checks = 0;
+    });
+
+    // creates a certificate with a key of the given sizes in bits; signatures
+    // are not computed but only counted, and are valid unless noted
+    function issue(subject, issuer, nBits, eBits, invalid) {
+      var ONE = JSBN.BigInteger.ONE;
+      var cert = PKI.createCertificate();
+      cert.publicKey = PKI.setRsaPublicKey(
+        ONE.shiftLeft(nBits - 1).add(ONE), ONE.shiftLeft(eBits - 1).add(ONE));
+      cert.validity.notBefore = new Date(2020, 0, 1);
+      cert.validity.notAfter = new Date(2030, 0, 1);
+      cert.setSubject([{name: 'commonName', value: subject}]);
+      cert.setIssuer([{name: 'commonName', value: issuer}]);
+      cert.setExtensions([{name: 'basicConstraints', cA: true}]);
+      cert.signatureOid = cert.siginfo.algorithmOid =
+        PKI.oids.sha256WithRSAEncryption;
+      cert.signature = 'signature';
+      cert.verify = function() {
+        ++checks;
+        return !invalid;
+      };
+      return cert;
+    }
+
+    // creates a chain that ends in a self-signed certificate
+    function createChain(length, nBits, eBits) {
+      var chain = [];
+      for(var i = 0; i < length; ++i) {
+        chain.push(issue(
+          'c' + i, 'c' + Math.min(i + 1, length - 1), nBits, eBits));
+      }
+      return chain;
+    }
+
+    function verify(store, chain, callback) {
+      return PKI.verifyCertificateChain(PKI.createCaStore(store), chain, {
+        validityCheckDate: new Date(2025, 0, 1),
+        verify: callback
+      });
+    }
+
+    function isTooMuchWork(err) {
+      return err.error === PKI.certificateError.unsupported_certificate &&
+        /signatures require too much work/.test(err.message);
+    }
+
+    it('should limit the work for untrusted chains', function() {
+      // [length, modulus bits, exponent bits, most checks]
+      [
+        [47, 3072, 3071, 1],
+        [47, 2048, 2047, 4],
+        [47, 16384, 64, 2],
+        [47, 16384, 17, 7],
+        [1000, 2048, 17, 481]
+      ].forEach(function(args) {
+        checks = 0;
+        ASSERT.throws(function() {
+          verify([], createChain(args[0], args[1], args[2]));
+        }, isTooMuchWork);
+        ASSERT.equal(checks, args[3]);
+      });
+    });
+
+    it('should not do more work if a callback ignores errors', function() {
+      var errors = 0;
+      ASSERT.equal(verify([], createChain(47, 3072, 3071), function(verified) {
+        errors += (verified === true) ? 0 : 1;
+        return true;
+      }), true);
+      ASSERT.equal(checks, 1);
+      ASSERT.equal(errors, 46);
+    });
+
+    it('should accept long chains with common keys', function() {
+      [[100, 2048, 17], [100, 4096, 17], [20, 8192, 17], [5, 16384, 17],
+        [4, 2048, 2047], [1, 3072, 3071]].forEach(function(args) {
+        checks = 0;
+        var chain = createChain(args[0], args[1], args[2]);
+        ASSERT.equal(verify([chain[chain.length - 1]], chain), true);
+        ASSERT.ok(checks >= args[0] - 1);
+      });
+    });
+
+    it('should not count keys from the CA store', function() {
+      var store = [];
+      for(var i = 0; i < 9; ++i) {
+        store.push(issue('root', 'root', 3072, 3071, i < 8));
+        store[i].serialNumber = '0' + (i + 1);
+      }
+      ASSERT.equal(
+        verify(store, [issue('leaf', 'root', 2048, 17)]), true);
+      ASSERT.equal(checks, 9);
     });
   });
 

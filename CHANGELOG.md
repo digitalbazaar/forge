@@ -18,6 +18,18 @@ Forge ChangeLog
     (@0xluk3).
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-9qhm-wq3j-j774](https://github.com/digitalbazaar/forge/security/advisories/GHSA-9qhm-wq3j-j774)
+- **HIGH**: Denial of service via many signature checks in certificate chain
+  verification.
+  - `pki.verifyCertificateChain()` checks each signature in a chain with the
+    key of the next certificate, before it is known if the chain is trusted.
+    Since 1.4.5 the time for one check is limited, but the number of checks
+    was not. An untrusted chain of 47 certificates (64 KB) with large RSA
+    public exponents blocks the event loop for 10 seconds or more. TLS peers
+    can send such a chain to a `forge.tls` client, or to a server with
+    `verifyClient` enabled.
+  - Reported by Bhabani Sankar Das (@007bsd).
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-6jp5-wpxx-g65c](https://github.com/digitalbazaar/forge/security/advisories/GHSA-6jp5-wpxx-g65c)
 - **MODERATE**: Restrictions of an issuer in the CA store are not enforced.
   - `pki.verifyCertificateChain()` only checked the basicConstraints and
     keyUsage extensions of certificates in the chain. If the last certificate
@@ -43,6 +55,11 @@ Forge ChangeLog
   - **NOTE**: Chains issued by such a certificate were accepted if they didn't
     include it, and are now rejected. Missing extensions and expired issuers in
     the CA store are still accepted.
+- [x509] Limit the total work to verify signatures with the keys of a chain in
+  `pki.verifyCertificateChain()`.
+  - **NOTE**: The limit is about 480 certificates with 2048-bit keys, 120 with
+    4096-bit keys, or 7 with 16384-bit keys, and fewer for keys with a public
+    exponent larger than 65537. Longer chains are rejected.
 
 ## 1.4.6 - 2026-12-26
 
