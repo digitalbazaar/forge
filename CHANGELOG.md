@@ -1,7 +1,7 @@
 Forge ChangeLog
 ===============
 
-## 1.4.6 - 2026-xx-xx
+## 1.4.6 - 2026-12-26
 
 ### Security
 - **HIGH**: Denial of service via long host names in X.509 name constraint
