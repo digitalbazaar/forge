@@ -141,6 +141,17 @@ Forge ChangeLog
   Otherwise, a full handshake is done. Reported by Bhabani Sankar Das (@007bsd).
 - [docs] Document that servers that share a session cache must accept the same
   client certificates.
+- [tls] Return `false` from `prepare()` if the first handshake is not complete
+  or the connection is closed. The data was passed to `tlsDataReady` without
+  encryption.
+- [tls] Ignore the result of `getSignature` if the connection was closed in the
+  meantime. It caused an uncaught `TypeError` in a client.
+- [tls] Send a new session ID to a client that asks to resume a session that a
+  server does not have, also if the server has no session cache. The client
+  took it as resumed, and failed.
+- [tls] Don't call `connected` after `closed` if the peer closes the connection
+  while the last handshake message is sent, and don't call `error` twice if a
+  client certificate can't be sent.
 
 ## 1.4.6 - 2026-12-26
 

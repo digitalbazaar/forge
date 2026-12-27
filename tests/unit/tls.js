@@ -1296,6 +1296,10 @@ require('../../lib/util');
       //   sessionId: session ID to pass to handshake()
       //   verifyClient: verifyClient option of the server
       //   noClientCertificate: true if the client has no certificate
+      //   clientCertificate: another certificate to use for the client
+      //   getSignature: getSignature option of the client
+      //   connected: called when the client is connected
+      //   beforeClose: called before the connections are closed
       function _connect(options) {
         var log = {verified: 0, connected: 0, errors: []};
         var end = {};
@@ -1309,13 +1313,18 @@ require('../../lib/util');
             return verified;
           },
           getCertificate: function() {
-            return options.noClientCertificate ? null : clientKeys.cert;
+            return options.noClientCertificate ? null :
+              (options.clientCertificate || clientKeys.cert);
           },
           getPrivateKey: function() {
             return clientKeys.key;
           },
-          connected: function() {
+          getSignature: options.getSignature,
+          connected: function(c) {
             log.connected++;
+            if(options.connected) {
+              options.connected(c);
+            }
           },
           tlsDataReady: function(c) {
             end.server.process(c.tlsData.getBytes());
@@ -1353,6 +1362,9 @@ require('../../lib/util');
         end.client.handshake(options.sessionId);
         log.resumed = log.connected === 2 && end.client.session.resuming;
         log.sessionId = end.client.session && end.client.session.id;
+        if(options.beforeClose) {
+          options.beforeClose(end);
+        }
         end.client.close();
         end.server.close();
         return log;
@@ -1460,6 +1472,99 @@ require('../../lib/util');
         });
         // still in the cache of the server for the right host
         _checkResumed(_connect(options), true);
+      });
+
+      it('should not return the ID of a session it does not have', function() {
+        var id = _connect({virtualHost: 'a.test'}).sessionId;
+        // no session cache, and one that returns undefined
+        [null, {
+          order: [], capacity: 1, cache: {},
+          getSession: function() {},
+          setSession: function() {}
+        }].forEach(function(newCache) {
+          serverCache = newCache;
+          _checkResumed(
+            _connect({virtualHost: 'a.test', sessionId: id}), false);
+        });
+      });
+
+      it('should not send data without encryption', function() {
+        var log = {sent: '', errors: []};
+        var options = {
+          verify: function() {},
+          connected: function() {},
+          tlsDataReady: function(c) {
+            log.sent += c.tlsData.getBytes();
+          },
+          dataReady: function() {},
+          closed: function() {},
+          error: function(c, error) {
+            log.errors.push(error.message);
+          }
+        };
+        function _checkRefused(c) {
+          log.sent = '';
+          ASSERT.strictEqual(c.prepare('secret'), false);
+          ASSERT.equal(log.sent, '');
+        }
+        var c = forge.tls.createConnection(options);
+        _checkRefused(c);
+        c.handshake();
+        _checkRefused(c);
+        c.close();
+        _checkRefused(c);
+        ASSERT.deepEqual(log.errors, []);
+      });
+
+      it('should not send data after the peer closed', function() {
+        var log = _connect({virtualHost: 'a.test', beforeClose: function(end) {
+          // while connected
+          ASSERT.notStrictEqual(end.server.prepare('data'), false);
+          end.client.close();
+          ASSERT.equal(end.server.open, false);
+          ASSERT.strictEqual(end.server.prepare('secret'), false);
+        }});
+        ASSERT.deepEqual(log.errors, []);
+      });
+
+      it('should not connect after the peer closed', function() {
+        // the client closes while the server sends its Finished message
+        var log = _connect({virtualHost: 'a.test', connected: function(c) {
+          c.close();
+        }, beforeClose: function(end) {
+          ASSERT.equal(end.server.open, false);
+          ASSERT.equal(end.server.isConnected, false);
+        }});
+        ASSERT.equal(log.connected, 1);
+        ASSERT.deepEqual(log.errors, []);
+      });
+
+      it('should ignore a signature after the connection closed', function() {
+        var sign;
+        var log = _connect({
+          virtualHost: 'a.test',
+          verifyClient: true,
+          getSignature: function(c, bytes, callback) {
+            sign = callback.bind(null, c, 'signature');
+          }
+        });
+        ASSERT.equal(log.connected, 0);
+        // the connection is closed now
+        sign();
+        ASSERT.deepEqual(log.errors, []);
+      });
+
+      it('should report a client certificate error once', function() {
+        var log = _connect({
+          virtualHost: 'a.test', verifyClient: true, clientCertificate: 'junk'
+        });
+        ASSERT.equal(log.connected, 0);
+        ASSERT.equal(log.errors.filter(function(message) {
+          return /premaster secret/.test(message);
+        }).length, 0);
+        ASSERT.equal(log.errors.filter(function(message) {
+          return message === 'Could not send certificate list.';
+        }).length, 1);
       });
 
       it('should not use sessions of a client as a server', function() {
