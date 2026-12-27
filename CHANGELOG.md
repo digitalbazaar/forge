@@ -1,7 +1,7 @@
 Forge ChangeLog
 ===============
 
-## 1.5.0 - 2026-xx-xx
+## 1.5.0 - 2026-12-27
 
 ### Security
 - **HIGH**: Host name check of `forge.http` ignores the names in
