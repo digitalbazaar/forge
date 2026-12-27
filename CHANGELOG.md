@@ -60,6 +60,9 @@ Forge ChangeLog
   - **NOTE**: The limit is about 480 certificates with 2048-bit keys, 120 with
     4096-bit keys, or 7 with 16384-bit keys, and fewer for keys with a public
     exponent larger than 65537. Longer chains are rejected.
+- [x509] Count each attribute of a directoryName subtree for the limit on name
+  constraint checks. An untrusted chain of 3.7 MB with long directory names
+  could block `pki.verifyCertificateChain()` for 27 seconds.
 
 ## 1.4.6 - 2026-12-26
 
