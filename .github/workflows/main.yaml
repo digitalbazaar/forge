@@ -16,31 +16,25 @@ jobs:
     timeout-minutes: 10
     strategy:
       matrix:
-        node-version: [6.x, 8.x, 10.x, 12.x, 14.x, 16.x, 18.x, 20.x, 22.x, 24.x]
+        node-version: [22.x, 24.x, 26.x]
     steps:
     - uses: actions/checkout@v5
       with:
         persist-credentials: false
-    # FIXME: Install/build with 16.x until webpack is updated
-    - name: Use Node.js 16.x
-      uses: actions/setup-node@v6
-      with:
-        node-version: 16.x
-    - run: npm install
-    # FIXME: Run tests with target version until webpack is updated
     - name: Use Node.js ${{ matrix.node-version }}
       uses: actions/setup-node@v6
       with:
         node-version: ${{ matrix.node-version }}
+    - run: npm install
     - name: Run test with Node.js ${{ matrix.node-version }}
       run: npm run test-node
-  test-karma:
+  test-browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       matrix:
-        node-version: [16.x]
-        bundler: [webpack, browserify]
+        node-version: [24.x]
+        browser: [chromium, firefox, webkit]
     steps:
     - uses: actions/checkout@v5
       with:
@@ -50,16 +44,15 @@ jobs:
       with:
         node-version: ${{ matrix.node-version }}
     - run: npm install
-    - name: Run karma tests
-      run: npm run test-karma
-      env:
-        BUNDLER: ${{ matrix.bundler }}
+    - run: npx playwright install --with-deps ${{ matrix.browser }}
+    - name: Run test with ${{ matrix.browser }}
+      run: npm run test-browser -- ${{ matrix.browser }}
 #  lint:
 #    runs-on: ubuntu-latest
 #    timeout-minutes: 10
 #    strategy:
 #      matrix:
-#        node-version: [16.x]
+#        node-version: [24.x]
 #    steps:
 #    - uses: actions/checkout@v5
 #      with:
@@ -76,7 +69,7 @@ jobs:
     timeout-minutes: 10
     strategy:
       matrix:
-        node-version: [16.x]
+        node-version: [24.x]
     steps:
     - uses: actions/checkout@v5
       with:

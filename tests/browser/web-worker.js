@@ -1,10 +1,7 @@
 var ASSERT = require('assert');
 
-// The worker-loader build the ./testWorker.js as a separate bundle and returns
-// a constructor that saves us from having to know the public script path
-// I.e.: new Worker('path/to/public/script.js') becomes new TestWorker()
-var TestWorker = require('worker-loader!./testWorker');
-var testWorker = new TestWorker();
+// built and served by ./run.js
+var testWorker = new Worker('/worker.js');
 
 function _log(message) {
   console.log('[main] ' + message);
@@ -16,7 +13,7 @@ describe('web worker rsa', function() {
     //testWorker.postMessage({type: 'ping'});
     testWorker.postMessage({type: 'rsa.generateKeyPair'});
 
-    // Wait for a result (see testWorker.js for what event data to expect)
+    // Wait for a result (see worker.js for what event data to expect)
     testWorker.addEventListener('message', function(event) {
       //_log('message type: ' + event.data.type);
       switch(event.data.type) {

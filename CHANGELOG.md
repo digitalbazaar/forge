@@ -1,6 +1,15 @@
 Forge ChangeLog
 ===============
 
+## 2.0.0 - 2027-xx-xx
+
+### Changed
+- **BREAKING**: Node.js 22 or later is required. Older versions are no longer
+  tested.
+- Update the test tools. The unit tests use the current mocha, and run in
+  Chromium, Firefox, and WebKit with esbuild and Playwright. This replaces the
+  Karma, Browserify, and Sauce Labs setup.
+
 ## 1.7.0 - 2026-12-30
 
 ### Security
