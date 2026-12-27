@@ -175,6 +175,16 @@ Forge ChangeLog
 - [x509] If both an `id` and a `name` are passed to `cert.getExtension()`,
   return only an extension that matches both. An extension without a name is
   still found by its `id`.
+- [rsa] Fix an endless loop when signing or decrypting with a private key that
+  has a very small prime `p`. Such a key can only come from an untrusted source.
+- [aes] Reject typed arrays with elements of more than one byte, and a
+  `DataView`, as the IV or additional data for AES-GCM. Only the low byte of
+  each element was used, so different values gave the same result, and a
+  `DataView` as additional data was ignored.
+  - **NOTE**: Convert such a value `x` with
+    `new Uint8Array(x.buffer, x.byteOffset, x.byteLength)`. To read data that
+    was encrypted with one before, use `new Uint8Array(x)`, which has the same
+    bytes as were used, or no additional data for a `DataView`.
 
 ## 1.4.6 - 2026-12-26
 

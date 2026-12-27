@@ -1472,7 +1472,10 @@ var UTIL = require('../../lib/util');
           [0xca, 0xfe, 0xba, 0xbe, 0xfa, 0xce, 0xdb, 0xad, 0xde, 0xca, 0xf8,
             0x88],
           [0xcafebabe, 0xfacedbad, 0xdecaf888],
-          new Uint8Array(0), UTIL.createBuffer()
+          new Uint8Array(0), UTIL.createBuffer(),
+          // only the low byte of each element was used
+          new Uint16Array(6), new Uint32Array(3),
+          new DataView(new ArrayBuffer(12))
         ];
         for(var i = 0; i < values.length; ++i) {
           var cipher = CIPHER.createCipher('AES-GCM', key);
@@ -1504,7 +1507,9 @@ var UTIL = require('../../lib/util');
 
       it('should reject unsupported aes-gcm additional data', function() {
         var values = [
-          [0xfe, 0xed, 0xfa, 0xce], 5, {}
+          [0xfe, 0xed, 0xfa, 0xce], 5, {},
+          new Uint16Array([1]), new Uint32Array([1]),
+          new DataView(new ArrayBuffer(4))
         ];
         for(var i = 0; i < values.length; ++i) {
           var cipher = CIPHER.createCipher('AES-GCM', key);
