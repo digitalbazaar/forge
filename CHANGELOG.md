@@ -66,6 +66,16 @@ Forge ChangeLog
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-2c5r-wgj8-9fr5](https://github.com/digitalbazaar/forge/security/advisories/GHSA-2c5r-wgj8-9fr5)
   - Anthropic ID: [ANT-2026-9GC21KRQ](https://red.anthropic.com/2026/cvd/findings/ANT-2026-9GC21KRQ)
+- **LOW**: X.509 name constraints are not applied to SmtpUTF8Mailbox names.
+  - `pki.verifyCertificateChain()` didn't check SmtpUTF8Mailbox otherNames
+    (RFC 9598), the form for internationalized mail addresses, against
+    rfc822Name constraints. A CA that is constrained to some mail domains
+    could issue certificates for addresses in others. Only applications that
+    read such names from `altNames` themselves are affected. Host names are
+    not affected.
+  - Reported by @m0nk3ygod and Andri Pétur Hafþórsson (@AndriGitDev).
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-8vcw-c7rf-mfwq](https://github.com/digitalbazaar/forge/security/advisories/GHSA-8vcw-c7rf-mfwq)
 
 ### Fixed
 - [http] Check the host of a URL against the DNS names in subjectAltName, with
@@ -105,6 +115,10 @@ Forge ChangeLog
   - **NOTE**: A string with a truncated message followed by another message, or
     with a malformed message, is now an error. Previously such a message was
     skipped.
+- [x509] Apply rfc822Name constraints to SmtpUTF8Mailbox otherNames.
+  - **NOTE**: Chains with an rfc822Name constraint are now rejected if such a
+    name violates it, or can't be checked because it is malformed or its domain
+    is not ASCII.
 
 ## 1.4.6 - 2026-12-26
 

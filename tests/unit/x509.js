@@ -3093,6 +3093,124 @@ var UTIL = require('../../lib/util');
       }).nameValue, 'u@EVIL.com');
     });
 
+    describe('SmtpUTF8Mailbox otherNames', function() {
+      var SMTP_UTF8 = '1.3.6.1.5.5.7.8.9';
+
+      // subjectAltName with one otherName, as ASN.1 since 'altNames' can't be
+      // used to create otherNames
+      function otherNameSan(children) {
+        return {
+          id: '2.5.29.17',
+          value: ASN1.create(ASN1.Class.UNIVERSAL, ASN1.Type.SEQUENCE, true, [
+            ASN1.create(ASN1.Class.CONTEXT_SPECIFIC, 0, true, children)])
+        };
+      }
+
+      // value is encoded as UTF-8 by default
+      function otherName(value, options) {
+        options = options || {};
+        return otherNameSan([
+          ASN1.create(ASN1.Class.UNIVERSAL, ASN1.Type.OID, false,
+            options.oidBytes ||
+            ASN1.oidToDer(options.oid || SMTP_UTF8).getBytes()),
+          ASN1.create(ASN1.Class.CONTEXT_SPECIFIC, 0, true, [
+            ASN1.create(ASN1.Class.UNIVERSAL, options.type || ASN1.Type.UTF8,
+              false, options.raw ? value : UTIL.encodeUtf8(value))
+          ])
+        ]);
+      }
+
+      var permitted = [nameConstraints([[1, 'good.example']])];
+      var excluded = [nameConstraints([], [[1, 'evil.example']])];
+
+      function check(constraints, value, options) {
+        return verifyLeaf(constraints, dn('leaf'),
+          [otherName(value, options)]);
+      }
+
+      it('should accept mailboxes within rfc822Name subtrees', function() {
+        ASSERT.equal(check(permitted, 'jos\u00e9@good.example'), true);
+        ASSERT.equal(check(permitted, 'jos\u00e9@GOOD.example'), true);
+        ASSERT.equal(check(excluded, 'jos\u00e9@good.example'), true);
+        ASSERT.equal(check([nameConstraints([[1, '.good.example']])],
+          '\u533b\u751f@mail.good.example'), true);
+        ASSERT.equal(check([nameConstraints([[1, 'xn--fa-hia.example']])],
+          'jos\u00e9@xn--fa-hia.example'), true);
+      });
+
+      it('should reject mailboxes outside permitted subtrees', function() {
+        var err = getError(function() {
+          check(permitted, 'jos\u00e9@evil.example');
+        });
+        ASSERT.equal(err.error, PKI.certificateError.bad_certificate);
+        ASSERT.equal(err.message,
+          'Certificate subject name is not permitted by a name constraint.');
+        ASSERT.equal(err.nameType, 'rfc822Name');
+        ASSERT.equal(err.nameValue, 'jos\u00e9@evil.example');
+      });
+
+      it('should reject mailboxes within excluded subtrees', function() {
+        var values = ['jos\u00e9@evil.example', 'jos\u00e9@EVIL.example',
+          'jos\u00e9@evil.example.', 'a@evil.example', '"@"@evil.example'];
+        values.forEach(function(value) {
+          var err = getError(function() {
+            check(excluded, value);
+          });
+          ASSERT.equal(err.error, PKI.certificateError.bad_certificate);
+          ASSERT.equal(err.message,
+            'Certificate subject name is excluded by a name constraint.');
+          ASSERT.equal(err.nameValue, value);
+        });
+        // mailbox constraint
+        ASSERT.equal(getError(function() {
+          check([nameConstraints([], [[1, 'a@evil.example']])],
+            'a@evil.example');
+        }).error, PKI.certificateError.bad_certificate);
+        // OID with a padded last arc, which derToOid() reads the same
+        ASSERT.equal(getError(function() {
+          check(excluded, 'a@evil.example', {
+            oidBytes: '\x2b\x06\x01\x05\x05\x07\x08\x80\x09'
+          });
+        }).error, PKI.certificateError.bad_certificate);
+      });
+
+      it('should fail closed on mailboxes that cannot be checked', function() {
+        var cases = [
+          // no mailbox
+          ['evil.example'],
+          // non-ASCII domain
+          ['a@\u00e9vil.example'],
+          // invalid UTF-8
+          ['jos\xe9@good.example', {raw: true}],
+          // wrong string type
+          ['a@good.example', {type: ASN1.Type.IA5STRING}]
+        ];
+        cases.forEach(function(args) {
+          [permitted, excluded].forEach(function(constraints) {
+            var err = getError(function() {
+              check(constraints, args[0], args[1]);
+            });
+            ASSERT.equal(err.error,
+              PKI.certificateError.unsupported_certificate);
+            ASSERT.equal(err.nameType, 'rfc822Name');
+          });
+          // but not without rfc822Name subtrees
+          ASSERT.equal(check([nameConstraints([], [[2, 'evil.example']])],
+            args[0], args[1]), true);
+          ASSERT.equal(check([], args[0], args[1]), true);
+        });
+      });
+
+      it('should not check other otherNames as rfc822Names', function() {
+        // userPrincipalName
+        ASSERT.equal(check(permitted, 'a@evil.example',
+          {oid: '1.3.6.1.4.1.311.20.2.3'}), true);
+        // otherName without a type
+        ASSERT.equal(verifyLeaf(permitted, dn('leaf'),
+          [otherNameSan([])]), true);
+      });
+    });
+
     it('should fail closed on names that cannot be checked', function() {
       var err = getError(function() {
         verifyLeaf([nameConstraints([], [[1, '.evil.com']])],
