@@ -157,7 +157,8 @@ Forge ChangeLog
   - **NOTE**: This includes text with too many "=" at the end, such as
     "QUJD=". It was decoded with additional bytes after the data. Text
     without padding, and base64 values that follow each other, are decoded as
-    before.
+    before. `pem.decode()` throws for a string with such a message, for example
+    a PGP message with a checksum line.
 - [asn1] Reject characters above 0xFF in `asn1.fromDer()`, and in
   `asn1.toDer()` for all types except BMPString. Such characters are not
   bytes, and were converted differently by the hash functions.
@@ -166,6 +167,11 @@ Forge ChangeLog
     alternative names of certificates are encoded by node-forge.
 - [pbe] Reject PBES2 and PKCS#12 PBE iteration counts below 1 or above 32
   bits. Some were read as 1.
+- [pkcs12] Limit the sum of all iteration counts in a PKCS#12 file to 10 times
+  `pbe.maxIterations`. A small file with many encrypted parts, each below the
+  limit added in 1.4.5, could still block the event loop for hours.
+  - **NOTE**: With the default of 1000000, the sum may be at most 10000000. For
+    example, that is enough for 200 keys with 50000 iterations each.
 - [x509] If both an `id` and a `name` are passed to `cert.getExtension()`,
   return only an extension that matches both. An extension without a name is
   still found by its `id`.

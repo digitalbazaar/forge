@@ -1541,8 +1541,9 @@ to `forge.pkcs12.toPkcs12Asn1` using the `{algorithm: '3des'}` option.
 **Note**: `forge.pkcs12.pkcs12FromAsn1` rejects MAC and encryption iteration
 counts above `forge.pbe.maxIterations` (default 1000000). The counts come
 from the file and key derivation is synchronous, so the limit keeps a small
-crafted file from blocking for hours. Raise it to read files that use more
-iterations.
+crafted file from blocking for hours. The counts of all encrypted parts of a
+file may add up to at most 10 times this limit. Raise it to read files that use
+more iterations.
 
 __Examples__
 

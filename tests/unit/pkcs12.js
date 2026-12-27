@@ -415,6 +415,27 @@ var UTIL = require('../../lib/util');
         }, /PKCS#12 PBE iteration count is greater than the maximum of 100/);
       });
 
+      it('should limit the sum of all iteration counts', function() {
+        // a file with one certificate and n encrypted keys
+        function _pfxWithParts(n) {
+          var pfx = _pfx(100, {useMac: false});
+          var data = pfx.value[1].value[1].value[0];
+          var authSafe = ASN1.fromDer(data.value);
+          for(var i = 1; i < n; ++i) {
+            authSafe.value.push(authSafe.value[1]);
+          }
+          data.value = ASN1.toDer(authSafe).getBytes();
+          return pfx;
+        }
+        // 10 * 100 iterations
+        var p12 = PKCS12.pkcs12FromAsn1(_pfxWithParts(10), password);
+        ASSERT.equal(p12.getBags({bagType: PKI.oids.pkcs8ShroudedKeyBag})[
+          PKI.oids.pkcs8ShroudedKeyBag].length, 10);
+        ASSERT.throws(function() {
+          PKCS12.pkcs12FromAsn1(_pfxWithParts(11), password);
+        }, /PKCS#12 iteration counts add up to more than the maximum of 1000/);
+      });
+
       it('should read larger counts after raising the limit', function() {
         forge.pbe.maxIterations = 2048;
         var p12 = PKCS12.pkcs12FromAsn1(_pfx(2048), password);
