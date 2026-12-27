@@ -119,6 +119,23 @@ Forge ChangeLog
   - **NOTE**: Chains with an rfc822Name constraint are now rejected if such a
     name violates it, or can't be checked because it is malformed or its domain
     is not ASCII.
+- [x509] Reject chains with a directoryName constraint if a name to check has
+  an empty RelativeDistinguishedName. In 1.4.6, an excluded subtree didn't
+  match a name that starts with one. Reported by @Dappzx.
+- [x509] Decode an `emailAddress` in a subject by its string type before it is
+  checked against rfc822Name constraints. An excluded subtree didn't match a
+  UniversalString. Reported by Andri Pétur Hafþórsson (@AndriGitDev) and
+  Bhabani Sankar Das (@007bsd).
+- [x509] Check a common name against dNSName constraints also if it is not valid
+  for its string type. Since 1.4.5, a host name such as "evil.com" in a
+  UniversalString was not checked, although `cert.subject.getField('CN').value`
+  is the host name.
+- [x509] Read a malformed `basicConstraints` extension as one with no `cA`
+  flag. For example, a context-specific type with the tag number of BOOLEAN
+  was read as the flag. Reported by Bhabani Sankar Das (@007bsd).
+- [x509] Ignore names in `subjectAltName` and `issuerAltName`, and OIDs in
+  `extKeyUsage`, that have the wrong tag class, and reject an extension with
+  such a `critical` flag. A `critical` flag that is not one byte is critical.
 
 ## 1.4.6 - 2026-12-26
 
