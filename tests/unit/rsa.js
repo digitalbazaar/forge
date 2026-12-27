@@ -554,6 +554,26 @@ var UTIL = require('../../lib/util');
       PKI.setRsaPublicKey(n, new JSBN.BigInteger('3')).encrypt('message');
     });
 
+    it('should use a private key with primes of different sizes', function() {
+      // with a small p, a loop that added p until it was larger than a value
+      // below q never ended
+      var key = PKI.privateKeyFromPem(_pem.privateKey);
+      var ONE = JSBN.BigInteger.ONE;
+      var e = new JSBN.BigInteger('65537');
+      [['5', null], [null, '5']].forEach(function(primes) {
+        var p = primes[0] ? new JSBN.BigInteger(primes[0]) : key.q;
+        var q = primes[1] ? new JSBN.BigInteger(primes[1]) : key.q;
+        var n = p.multiply(q);
+        var phi = p.subtract(ONE).multiply(q.subtract(ONE));
+        var privateKey = RSA.setPrivateKey(n, e, e.modInverse(phi), p, q);
+        var publicKey = RSA.setPublicKey(n, e);
+        var md = MD.sha1.create();
+        md.update('message');
+        var signature = privateKey.sign(md);
+        ASSERT.ok(publicKey.verify(md.digest().getBytes(), signature));
+      });
+    });
+
     it('should generate missing CRT parameters, sign, and verify', function() {
       var privateKey = PKI.privateKeyFromPem(_pem.privateKey);
 
