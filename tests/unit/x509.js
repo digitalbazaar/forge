@@ -3273,6 +3273,42 @@ var UTIL = require('../../lib/util');
         'Certificate name constraint could not be parsed.');
     });
 
+    it('should limit the work done to check directory names', function() {
+      // each attribute of a subtree counts, not only the subtree
+      function name(length, last) {
+        var rval = [];
+        for(var i = 1; i < length; ++i) {
+          rval.push({name: 'organizationName', value: 'a'});
+        }
+        rval.push({name: 'commonName', value: last});
+        return rval;
+      }
+      function verify(names, subtrees, length) {
+        var i;
+        var altNames = [];
+        for(i = 0; i < names; ++i) {
+          altNames.push(generalName(4, name(length, 'n' + i)));
+        }
+        var excluded = [];
+        for(i = 0; i < subtrees; ++i) {
+          excluded.push([4, name(length, 's' + i)]);
+        }
+        return verifyLeaf([nameConstraints([], excluded)], dn('leaf'), [{
+          id: '2.5.29.17',
+          value: ASN1.create(
+            ASN1.Class.UNIVERSAL, ASN1.Type.SEQUENCE, true, altNames)
+        }]);
+      }
+      ASSERT.equal(verify(20, 20, 100), true);
+      ASSERT.equal(verify(1, 1000, 5), true);
+      var err = getError(function() {
+        verify(100, 100, 110);
+      });
+      ASSERT.equal(err.error, PKI.certificateError.unsupported_certificate);
+      ASSERT.equal(err.message,
+        'Certificate name constraints require too many checks.');
+    });
+
     it('should limit the work done to check name constraints', function() {
       // like OpenSSL, at most 2^20 name and subtree comparisons
       function names(n, type, prefix) {
