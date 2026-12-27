@@ -51,6 +51,13 @@ require('../../lib/tlssocket');
 
   // see GHSA-9qhm-wq3j-j774 and PoC in /tests/pocs/
   describe('http host name checks', function() {
+    before(function() {
+      // `http.createClient()` needs a global `URL`: Node.js 10 or later
+      if(typeof URL === 'undefined') {
+        this.skip();
+      }
+    });
+
     // gets the TLS options of a client for a url
     function _getTlsOptions(url, options) {
       var wrapSocket = FORGE.tls.wrapSocket;
