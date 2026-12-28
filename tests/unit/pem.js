@@ -343,6 +343,49 @@ var PEM = require('../../lib/pem');
           _decode('see -----BEGIN A----- below:\n' + A + END), ['ABC']);
       });
 
+      it('should reject a first message that does not start a line',
+        function() {
+          // see GHSA-9rvg-9c62-g845; OpenSSL and Node.js read the second one
+          ['Comment: ', ' ', '\t', 'x\r', '\x00', 'text\n '].forEach(
+            function(text) {
+              _checkInvalid(text + A + END + B + END);
+              _checkInvalid(text + A + END + 'text\n' + B + END);
+              _checkInvalid(text + '-----BEGIN A-----\nX-Header: a\n\nQUJD\n' +
+                END + B + END);
+              // no other message to read
+              ASSERT.deepEqual(_decode(text + A + END), ['ABC']);
+              ASSERT.deepEqual(
+                _decode(text + A + END + ' ' + B + END), ['ABC', 'DEF']);
+              // not the first message
+              ASSERT.deepEqual(
+                _decode(B + END + text + A + END + B + END),
+                ['DEF', 'ABC', 'DEF']);
+            });
+          // a message in the headers of the first one
+          _checkInvalid(' -----BEGIN A-----\nX-Header: a\n' +
+            '-----BEGIN B-----\nREVG\n-----END B-----\n\nQUJD\n' + END);
+          // the first one is truncated, so all parsers read the second one
+          ASSERT.deepEqual(_decode(' ' + A + B + END), ['DEF']);
+        });
+
+      it('should allow a byte order mark before the first message',
+        function() {
+          ['\ufeff', '\xef\xbb\xbf'].forEach(function(bom) {
+            ASSERT.deepEqual(_decode(bom + A + END), ['ABC']);
+            ASSERT.deepEqual(
+              _decode(bom + '\n' + A + END + B + END), ['ABC', 'DEF']);
+            _checkInvalid(bom + A + B + END);
+            _checkInvalid(
+              bom + '-----BEGIN A-----\nQUJD!\n' + END + B + END);
+            // only at the start
+            _checkInvalid('\n' + bom + A + END + B + END);
+          });
+          ASSERT.deepEqual(
+            _decode('\ufeff' + A + END + B + END), ['ABC', 'DEF']);
+          // the bytes are other text if the string is encoded as UTF-8 again
+          _checkInvalid('\xef\xbb\xbf' + A + END + B + END);
+        });
+
       it('should ignore a truncated last message', function() {
         ASSERT.deepEqual(_decode(A + END + B), ['ABC']);
       });
