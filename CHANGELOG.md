@@ -108,7 +108,7 @@ Forge ChangeLog
     `forge.xhr` are not part of `require('node-forge')`.
   - Reported by @advisory-echo, Yash Verma (@Snakeyes156) and Lukasz Mikula
     (@0xluk3).
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-159117](https://www.cve.org/CVERecord?id=CVE-2026-159117)
   - GHSA ID: [GHSA-9qhm-wq3j-j774](https://github.com/digitalbazaar/forge/security/advisories/GHSA-9qhm-wq3j-j774)
 - **HIGH**: Denial of service via many signature checks in certificate chain
   verification.
@@ -120,7 +120,7 @@ Forge ChangeLog
     can send such a chain to a `forge.tls` client, or to a server with
     `verifyClient` enabled.
   - Reported by Bhabani Sankar Das (@007bsd).
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-159083](https://www.cve.org/CVERecord?id=CVE-2026-159083)
   - GHSA ID: [GHSA-6jp5-wpxx-g65c](https://github.com/digitalbazaar/forge/security/advisories/GHSA-6jp5-wpxx-g65c)
 - **MODERATE**: Restrictions of an issuer in the CA store are not enforced.
   - `pki.verifyCertificateChain()` only checked the basicConstraints and
@@ -130,7 +130,7 @@ Forge ChangeLog
     certificate in the CA store that is not a CA, or of a CA below one with a
     pathLenConstraint, could issue certificates that should be rejected.
   - Reported by @iamatownboy, @Torch4084 and @m0nk3ygod.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-159116](https://www.cve.org/CVERecord?id=CVE-2026-159116)
   - GHSA ID: [GHSA-j9p8-jr9h-jf4f](https://github.com/digitalbazaar/forge/security/advisories/GHSA-j9p8-jr9h-jf4f)
 - **LOW**: Certificates can be changed without invalidating their signature
   through another encoding.
@@ -142,7 +142,7 @@ Forge ChangeLog
     certificates by `serialNumber` or fingerprint could miss it. The names,
     key and extensions of a certificate could not be changed.
   - Reported by @inanna-malick and Bhabani Sankar Das (@007bsd).
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-159115](https://www.cve.org/CVERecord?id=CVE-2026-159115)
   - GHSA ID: [GHSA-4f24-j528-49r3](https://github.com/digitalbazaar/forge/security/advisories/GHSA-4f24-j528-49r3)
 - **LOW**: PEM messages can be read differently than by other parsers.
   - `pem.decode()` could take the first message of a PEM string for the
@@ -155,7 +155,7 @@ Forge ChangeLog
     parser can be made to use a certificate or CSR that was not checked.
   - Reported by Stephan Lipp (@sphl, Ada Logics), found with Anthropic's
     Claude.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-159085](https://www.cve.org/CVERecord?id=CVE-2026-159085)
   - GHSA ID: [GHSA-2c5r-wgj8-9fr5](https://github.com/digitalbazaar/forge/security/advisories/GHSA-2c5r-wgj8-9fr5)
   - Anthropic ID: [ANT-2026-9GC21KRQ](https://red.anthropic.com/2026/cvd/findings/ANT-2026-9GC21KRQ)
 - **LOW**: X.509 name constraints are not applied to SmtpUTF8Mailbox names.
@@ -166,7 +166,7 @@ Forge ChangeLog
     read such names from `altNames` themselves are affected. Host names are
     not affected.
   - Reported by @m0nk3ygod and Andri Pétur Hafþórsson (@AndriGitDev).
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-159084](https://www.cve.org/CVERecord?id=CVE-2026-159084)
   - GHSA ID: [GHSA-8vcw-c7rf-mfwq](https://github.com/digitalbazaar/forge/security/advisories/GHSA-8vcw-c7rf-mfwq)
 
 ### Fixed
@@ -303,7 +303,7 @@ Forge ChangeLog
     `pki.verifyCertificateChain()` for seconds. The chain does not need to
     be trusted, so TLS peers can send one. Only 1.4.5 is affected.
   - Reported by @manus-pi.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161287](https://www.cve.org/CVERecord?id=CVE-2026-161287)
   - GHSA ID: [GHSA-54mv-5qqw-jjmg](https://github.com/digitalbazaar/forge/security/advisories/GHSA-54mv-5qqw-jjmg)
 - **HIGH**: TLS certificate verification bypass when replies are processed
   synchronously.
@@ -317,7 +317,7 @@ Forge ChangeLog
     over `net.Socket`, as in the README, are not affected by themselves.
   - Reported by Stephan Lipp (@sphl, Ada Logics), found with Anthropic's
     Claude.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161286](https://www.cve.org/CVERecord?id=CVE-2026-161286)
   - GHSA ID: [GHSA-7v6x-962f-pq9p](https://github.com/digitalbazaar/forge/security/advisories/GHSA-7v6x-962f-pq9p)
   - Anthropic ID: [ANT-2026-TQT4E8CF](https://red.anthropic.com/2026/cvd/findings/ANT-2026-TQT4E8CF)
 - **HIGH**: TLS server certificate verification bypass via sessions of other
@@ -330,7 +330,7 @@ Forge ChangeLog
   - Reported by:
     - Bhabani Sankar Das (@007bsd).
     - @inanna-malick.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161284](https://www.cve.org/CVERecord?id=CVE-2026-161284)
   - GHSA ID: [GHSA-wh4r-fjr5-fj52](https://github.com/digitalbazaar/forge/security/advisories/GHSA-wh4r-fjr5-fj52)
 - **HIGH**: Certificates can be changed without invalidating their signature
   through a misplaced "=" in base64 data.
@@ -344,7 +344,7 @@ Forge ChangeLog
     signature could also be read differently.
   - Reported by Stephan Lipp (@sphl, Ada Logics), found with Anthropic's
     Claude.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161164](https://www.cve.org/CVERecord?id=CVE-2026-161164)
   - GHSA ID: [GHSA-q5xr-2c22-5qfr](https://github.com/digitalbazaar/forge/security/advisories/GHSA-q5xr-2c22-5qfr)
   - Anthropic ID: [ANT-2026-7MFTX9TZ](https://red.anthropic.com/2026/cvd/findings/ANT-2026-7MFTX9TZ)
 - **MODERATE**: TLS client certificate requirement bypass via session
@@ -354,7 +354,7 @@ Forge ChangeLog
     session cache with a server that does not require a client certificate are
     affected.
   - Reported by @inanna-malick.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161283](https://www.cve.org/CVERecord?id=CVE-2026-161283)
   - GHSA ID: [GHSA-w9q8-q27m-pgqx](https://github.com/digitalbazaar/forge/security/advisories/GHSA-w9q8-q27m-pgqx)
 - **MODERATE**: ASN.1 BMPString values accepted as OCTET STRINGs.
   - A BMPString was accepted in three places that require an OCTET STRING:
@@ -369,7 +369,7 @@ Forge ChangeLog
     and copies extensions from CSRs to sign names it did not check.
   - Reported by Stephan Lipp (@sphl, Ada Logics), found with Anthropic's
     Claude.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161285](https://www.cve.org/CVERecord?id=CVE-2026-161285)
   - GHSA ID: [GHSA-gf9w-p28v-g2cc](https://github.com/digitalbazaar/forge/security/advisories/GHSA-gf9w-p28v-g2cc)
   - Anthropic ID: [ANT-2026-MDASD9W3](https://red.anthropic.com/2026/cvd/findings/ANT-2026-MDASD9W3)
 - **MODERATE**: Certificates can be issued for a different name if a name has
@@ -381,7 +381,7 @@ Forge ChangeLog
     could sign a name that it would have refused.
   - Reported by Stephan Lipp (@sphl, Ada Logics), found with Anthropic's
     Claude.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-159119](https://www.cve.org/CVERecord?id=CVE-2026-159119)
   - GHSA ID: [GHSA-v27q-xm59-5w47](https://github.com/digitalbazaar/forge/security/advisories/GHSA-v27q-xm59-5w47)
   - Anthropic ID: [ANT-2026-TPZ13JW4](https://red.anthropic.com/2026/cvd/findings/ANT-2026-TPZ13JW4)
 - **LOW**: X.509 name constraints bypass via multi-valued RDNs.
@@ -391,7 +391,7 @@ Forge ChangeLog
     an excluded RDN with more than one attribute was not found if a
     certificate had the attributes in another order.
   - Reported by @san3ncrypt3d.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-159118](https://www.cve.org/CVERecord?id=CVE-2026-159118)
   - GHSA ID: [GHSA-cr65-7wx4-q5vw](https://github.com/digitalbazaar/forge/security/advisories/GHSA-cr65-7wx4-q5vw)
 
 ### Fixed
@@ -446,9 +446,10 @@ Forge ChangeLog
   - Reported by:
     - @Yeaseen.
     - @jpabeem.
-    - @superbot-helper.
+    - EZO Labs Security (@superbot-helper).
     - @samsonmaximus.
-  - CVE ID: [CVE-TBD]()
+    - Aditay Kumar (Aditya Sunny; @adityasunny06help-coder).
+  - CVE ID: [CVE-2026-161320](https://www.cve.org/CVERecord?id=CVE-2026-161320)
   - GHSA ID: [GHSA-4f2g-8g52-xpr2](https://github.com/digitalbazaar/forge/security/advisories/GHSA-4f2g-8g52-xpr2)
 - **HIGH**: X.509 name constraints of a trust anchor are not applied when the
   chain ends in a self-issued certificate.
@@ -464,9 +465,9 @@ Forge ChangeLog
   - Reported by:
     - Bhabani Sankar Das (@007bsd).
     - @patchmyday.
-    - Chris Purcell (@L3DigitalNet).
+    - Chris Purcell (@chrisdpurcell).
     - @jusso-dev.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161319](https://www.cve.org/CVERecord?id=CVE-2026-161319)
   - GHSA ID: [GHSA-m29p-c7xq-xwj3](https://github.com/digitalbazaar/forge/security/advisories/GHSA-m29p-c7xq-xwj3)
 - **HIGH**: X.509 name constraints bypass via the deprecated subjectAltName
   extension OID.
@@ -484,7 +485,7 @@ Forge ChangeLog
   - Reported by:
     - @ceeditnetwork.
     - @zachary-satterly.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161318](https://www.cve.org/CVERecord?id=CVE-2026-161318)
   - GHSA ID: [GHSA-3749-gxg9-4qm7](https://github.com/digitalbazaar/forge/security/advisories/GHSA-3749-gxg9-4qm7)
 - **HIGH**: ASN.1 quadratic parsing time via BIT STRING decoding.
   - By default `asn1.fromDer()` tries to decode the contents of each BIT
@@ -498,7 +499,7 @@ Forge ChangeLog
     for GHSA-rhr8-3pm8-cq29 in 1.4.1 limited the depth of this decode but
     not its length.
   - Reported by @superbot-helper.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161291](https://www.cve.org/CVERecord?id=CVE-2026-161291)
   - GHSA ID: [GHSA-hvfg-x766-5wj9](https://github.com/digitalbazaar/forge/security/advisories/GHSA-hvfg-x766-5wj9)
 - **HIGH**: RSA public-key operations accept keys of any size.
   - The time `verify()` and `encrypt()` take on an RSA public key grows with
@@ -515,7 +516,7 @@ Forge ChangeLog
     - @AmirWilayah.
     - @samsonmaximus.
     - @wihansaem1991.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161304](https://www.cve.org/CVERecord?id=CVE-2026-161304)
   - GHSA ID: [GHSA-fmgx-xj44-xhxr](https://github.com/digitalbazaar/forge/security/advisories/GHSA-fmgx-xj44-xhxr)
 - **HIGH**: Unbounded PBE iteration counts in PKCS#12 and encrypted private
   keys.
@@ -531,7 +532,7 @@ Forge ChangeLog
   - Reported by @yueyueL, @manus-use, @lanjianchun, @shubtheone,
     @AmirWilayah, @lunathewanderer, @zzado, @jusso-dev, and Rafael Furtado
     Victor dos Santos (@Rafaelfurtadovs).
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161292](https://www.cve.org/CVERecord?id=CVE-2026-161292)
   - GHSA ID: [GHSA-6pgf-8pq2-6hv6](https://github.com/digitalbazaar/forge/security/advisories/GHSA-6pgf-8pq2-6hv6)
 - **HIGH**: X.509 name constraints bypass via a trailing dot in host names.
   - `pki.verifyCertificateChain()` compared host names with name
@@ -545,7 +546,7 @@ Forge ChangeLog
     name-constrained CA that chains to a trusted root. This case was not
     covered by the fix for GHSA-3cc4-3294-vgjf in 1.4.3.
   - Reported by Aditay Kumar (Aditya Sunny; @adityasunny06help-coder).
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161290](https://www.cve.org/CVERecord?id=CVE-2026-161290)
   - GHSA ID: [GHSA-g43v-85q5-vxpx](https://github.com/digitalbazaar/forge/security/advisories/GHSA-g43v-85q5-vxpx)
 - **HIGH**: X.509 name constraints bypass via wildcard dNSNames.
   - `pki.verifyCertificateChain()` compared a wildcard dNSName such as
@@ -557,7 +558,7 @@ Forge ChangeLog
     chains to a trusted root, or a wildcard certificate issued by one. This
     case was not covered by the fix for GHSA-3cc4-3294-vgjf in 1.4.3.
   - Reported by Mercury-Redstone Research (@mercury-redstone-research).
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161288](https://www.cve.org/CVERecord?id=CVE-2026-161288)
   - GHSA ID: [GHSA-v534-89xw-5wvm](https://github.com/digitalbazaar/forge/security/advisories/GHSA-v534-89xw-5wvm)
 - **MODERATE**: X.509 name constraints bypass via directoryName string
   types.
@@ -574,7 +575,7 @@ Forge ChangeLog
     in their decoded form. This case was not covered by the fix for
     GHSA-3cc4-3294-vgjf in 1.4.3.
   - Reported by @AmirWilayah.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161317](https://www.cve.org/CVERecord?id=CVE-2026-161317)
   - GHSA ID: [GHSA-fx9c-v7fv-x2gr](https://github.com/digitalbazaar/forge/security/advisories/GHSA-fx9c-v7fv-x2gr)
 - **MODERATE**: AES-GCM accepts an empty IV and IVs of unsupported types.
   - GCM mode checks only that an `iv` option is present. An empty IV is
@@ -590,7 +591,7 @@ Forge ChangeLog
     strings, byte buffers, ArrayBuffers or typed arrays (including Node.js
     Buffers) of one or more bytes are not affected.
   - Reported by Raiders (@Raiders0786).
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161316](https://www.cve.org/CVERecord?id=CVE-2026-161316)
   - GHSA ID: [GHSA-x728-49rf-gm68](https://github.com/digitalbazaar/forge/security/advisories/GHSA-x728-49rf-gm68)
 - **MODERATE**: TLS client crash on a TLS 1.1 record shorter than the
   explicit IV.
@@ -603,9 +604,9 @@ Forge ChangeLog
     Servers, and TLS 1.0 connections, are not affected.
   - Reported by:
     - Bhabani Sankar Das (@007bsd).
-    - @superbot-helper.
+    - EZO Labs Security (@superbot-helper).
     - @str1ng0.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161315](https://www.cve.org/CVERecord?id=CVE-2026-161315)
   - GHSA ID: [GHSA-mvv2-m5qf-cfcc](https://github.com/digitalbazaar/forge/security/advisories/GHSA-mvv2-m5qf-cfcc)
 - **MODERATE**: TLS crash on resuming a session whose handshake did not
   complete.
@@ -621,7 +622,7 @@ Forge ChangeLog
   - Reported by:
     - @iamatownboy.
     - Bhabani Sankar Das (@007bsd).
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161314](https://www.cve.org/CVERecord?id=CVE-2026-161314)
   - GHSA ID: [GHSA-7748-3pxh-4r6r](https://github.com/digitalbazaar/forge/security/advisories/GHSA-7748-3pxh-4r6r)
 - **MODERATE**: Prototype pollution via form field names in `forge.form`.
   - `forge.form.serialize()` builds an object from a form's field names
@@ -634,7 +635,7 @@ Forge ChangeLog
     `forge.all` browser bundle; it is not loaded by `require('node-forge')`.
     This is the same class of issue as GHSA-6wvx-3r32-xmcg in `forge.http`.
   - Reported by @AmirWilayah.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161312](https://www.cve.org/CVERecord?id=CVE-2026-161312)
   - GHSA ID: [GHSA-c2f4-jhh5-6jxf](https://github.com/digitalbazaar/forge/security/advisories/GHSA-c2f4-jhh5-6jxf)
 - **LOW**: Incomplete PKCS#7 padding validation in RC2 decryption.
   - RC2 decryption (`forge.rc2`) has its own padding code, which the fix for
@@ -648,7 +649,7 @@ Forge ChangeLog
   - Reported by:
     - BlockCraft (@block-crafts).
     - @nicholaswilliamsons09.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161308](https://www.cve.org/CVERecord?id=CVE-2026-161308)
   - GHSA ID: [GHSA-2j99-9xr9-8qvj](https://github.com/digitalbazaar/forge/security/advisories/GHSA-2j99-9xr9-8qvj)
 - **LOW**: Denial of Service in RSA key generation with an even public
   exponent or an invalid modulus size.
@@ -663,7 +664,7 @@ Forge ChangeLog
     negative exponents. Applications are affected only if they pass
     untrusted values as the RSA key generation exponent or size.
   - Reported by @superbot-helper.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161306](https://www.cve.org/CVERecord?id=CVE-2026-161306)
   - GHSA ID: [GHSA-ch2x-r546-f75q](https://github.com/digitalbazaar/forge/security/advisories/GHSA-ch2x-r546-f75q)
 - **LOW**: ASN.1 OID arcs not validated as decimal numbers.
   - `asn1.oidToDer()` read each arc of an OID string with `parseInt()`, so
@@ -678,7 +679,7 @@ Forge ChangeLog
   - Reported by:
     - @superbot-helper.
     - @manus-pi.
-  - CVE ID: [CVE-TBD]()
+  - CVE ID: [CVE-2026-161305](https://www.cve.org/CVERecord?id=CVE-2026-161305)
   - GHSA ID: [GHSA-c8g7-6j84-27x3](https://github.com/digitalbazaar/forge/security/advisories/GHSA-c8g7-6j84-27x3)
 
 ### Added
@@ -1308,7 +1309,7 @@ Forge ChangeLog
     causing the process to hang indefinitely and consume 100% CPU.
   - Reported by Kr0emer.
   - CVE ID: [CVE-2026-33891](https://www.cve.org/CVERecord?id=CVE-2026-33891)
-  - GHSA ID: [GHSA-5gfm-wpxj-wjgq](https://github.com/digitalbazaar/forge/security/advisories/GHSA-5m6q-g25r-mvwx)
+  - GHSA ID: [GHSA-5m6q-g25r-mvwx](https://github.com/digitalbazaar/forge/security/advisories/GHSA-5m6q-g25r-mvwx)
 - **HIGH**: Signature forgery in RSA-PKCS due to ASN.1 extra field.
   - RSASSA PKCS#1 v1.5 signature verification accepts forged signatures for low
     public exponent keys (e=3). Attackers can forge signatures by stuffing
