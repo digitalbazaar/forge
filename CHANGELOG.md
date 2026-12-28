@@ -27,6 +27,15 @@ Forge ChangeLog
   - Reported by Bhabani Sankar Das (@007bsd).
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-v3vf-h8hh-9hjq](https://github.com/digitalbazaar/forge/security/advisories/GHSA-v3vf-h8hh-9hjq)
+- **MODERATE**: Denial of service in RSA-KEM via a public key with a very small
+  modulus.
+  - `kem.encrypt()` of `forge.kem.rsa` never returned for an RSA public key
+    with a modulus of 1 or 2, which blocks the event loop. The limits on public
+    keys that were added in 1.4.5 were only checked later. Only applications
+    that use RSA-KEM with public keys from others are affected.
+  - Reported by Bhabani Sankar Das (@007bsd).
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-pfg3-2pqj-6j84](https://github.com/digitalbazaar/forge/security/advisories/GHSA-pfg3-2pqj-6j84)
 
 ### Fixed
 - [tls] Use a new server random when a server resumes a session, as required by
@@ -39,6 +48,7 @@ Forge ChangeLog
     messages fail to verify.
 - [docs] Use `forge.util.createBuffer()` to encode the password in the Ed25519
   seed example. `forge.util.ByteBuffer` has no encoding parameter.
+- [kem] Reject RSA public keys with a modulus of less than 3.
 
 ## 1.5.0 - 2026-12-27
 

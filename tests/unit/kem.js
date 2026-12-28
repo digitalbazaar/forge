@@ -30,6 +30,27 @@ var JSBN = require('../../lib/jsbn');
         ASSERT.equal(UTIL.bytesToHex(key1), UTIL.bytesToHex(key2));
       }
     });
+
+    it('should reject a public key with a very small modulus', function() {
+      // see GHSA-pfg3-2pqj-6j84 and PoC in /tests/pocs/
+      // stops an endless loop
+      var calls = 0;
+      var prng = {
+        getBytesSync: function(count) {
+          if(++calls > 100) {
+            throw new Error('Too many calls.');
+          }
+          return UTIL.fillString(String.fromCharCode(calls), count);
+        }
+      };
+      var kem = KEM.rsa.create(new KEM.kdf1(MD.sha256.create()), {prng: prng});
+      ['0', '1', '2', '3'].forEach(function(n) {
+        ASSERT.throws(function() {
+          kem.encrypt(RSA.setPublicKey(
+            new JSBN.BigInteger(n), new JSBN.BigInteger('3')), 16);
+        }, /^Error: Invalid RSA public key; /);
+      });
+    });
   });
 
   /**
