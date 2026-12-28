@@ -90,4 +90,25 @@ describe('jsbn', function() {
       ASSERT(inv.equals(new BigInteger('5', 10)));
     });
   });
+
+  describe('modPow with a modulus that is not positive', function() {
+    // test BigInteger.modPow does not infinite loop
+    var BigInteger = JSBN.BigInteger;
+    [['5', '3', '0'], ['5', '65537', '0'], ['5', '65537', '-7'],
+      ['5', '36893488147419103233', '-65537'], ['5', '0', '0']
+    ].forEach(function(args) {
+      it('should return 0 for BigInteger(' + args[0] + ').modPow(' +
+        args[1] + ', ' + args[2] + ')', function() {
+        var values = args.map(function(value) {
+          return new BigInteger(value, 10);
+        });
+        ASSERT(values[0].modPow(values[1], values[2]).equals(BigInteger.ZERO));
+      });
+    });
+    it('should return 3 for BigInteger(5).modPow(65537, 7)', function() {
+      var n = new BigInteger('5', 10);
+      var rval = n.modPow(new BigInteger('65537', 10), new BigInteger('7', 10));
+      ASSERT.equal(rval.toString(10), '3');
+    });
+  });
 });

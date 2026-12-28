@@ -365,6 +365,75 @@ var UTIL = require('../../lib/util');
       ASSERT.equal(PKI.privateKeyInfoToPem(pki), _pem.privateKeyInfo);
     });
 
+    describe('invalid primes', function() {
+      var BigInteger = JSBN.BigInteger;
+      var message = /the modulus must be the product of the two primes/;
+
+      function _bn(value) {
+        return new BigInteger(String(value), 10);
+      }
+
+      // sets some values of a valid key
+      function _setKey(values) {
+        var key = PKI.privateKeyFromPem(_pem.privateKey);
+        return RSA.setPrivateKey.apply(null, [
+          'n', 'e', 'd', 'p', 'q', 'dP', 'dQ', 'qInv'
+        ].map(function(name) {
+          return name in values ? values[name] : key[name];
+        }));
+      }
+
+      function _sign(key) {
+        return key.sign(MD.sha1.create().update('0123456789abcdef'));
+      }
+
+      // these never returned
+      ['p', 'q'].forEach(function(name) {
+        it('should reject a private key with ' + name + ' = 0', function() {
+          var values = {};
+          values[name] = _bn(0);
+          // as read from a file
+          var key = PKI.privateKeyFromPem(PKI.privateKeyToPem(_setKey(values)));
+          ASSERT.throws(function() {
+            _sign(key);
+          }, message);
+          ASSERT.throws(function() {
+            key.decrypt(UTIL.fillString('\x01', 128), 'RAW');
+          }, message);
+        });
+      });
+
+      it('should reject a private key with a negative prime', function() {
+        var key = _setKey({});
+        ASSERT.throws(function() {
+          _sign(_setKey({p: key.p.negate(), q: key.q.negate()}));
+        }, message);
+      });
+
+      it('should reject a private key with other primes', function() {
+        var key = _setKey({});
+        ASSERT.throws(function() {
+          _sign(_setKey({p: key.p.add(_bn(2))}));
+        }, message);
+        ASSERT.throws(function() {
+          _sign(_setKey({p: key.n, q: _bn(1)}));
+        }, message);
+      });
+
+      it('should use primes in any order', function() {
+        var key = _setKey({});
+        var swapped = RSA.setPrivateKey(key.n, key.e, key.d, key.q, key.p);
+        ASSERT.equal(_sign(swapped), _sign(key));
+      });
+
+      it('should use a private key with a very small modulus', function() {
+        // 7 = 2^3 mod 33 is 8, and 8^7 mod 33 is 2
+        var key = RSA.setPrivateKey(
+          _bn(33), _bn(3), _bn(7), _bn(11), _bn(3));
+        ASSERT.equal(key.decrypt('\x08', 'RAW'), '\x02');
+      });
+    });
+
     describe('RSAPrivateKey version', function() {
       // see GHSA-w73w-hhm4-q25p and #1143
       // 1024-bit three-prime key (version 1, otherPrimeInfos) from OpenSSL

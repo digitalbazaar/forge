@@ -72,6 +72,11 @@ Forge ChangeLog
     rejected too, since some software reads them as octal.
 - [util] Fix `bytesFromIPv6()` for addresses with `::` at the start and seven
   groups, such as `::2:3:4:5:6:7:8`. The result had 14 bytes.
+- [rsa] Reject private keys if the modulus is not the product of the two primes.
+  Signing or decrypting with a key with a prime of 0, or with a very small
+  modulus, never returned.
+- [jsbn] Return zero from `BigInteger.modPow()` if the modulus is zero or
+  negative, like `modInverse()`. It could loop forever.
 
 ## 1.5.0 - 2026-12-27
 
