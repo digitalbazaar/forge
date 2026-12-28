@@ -1498,6 +1498,26 @@ require('../../lib/util');
             'Could not decrypt record or bad MAC.') !== -1);
         });
       });
+
+      it('should use the sessions of a given cache', function() {
+        var sessions = {aa: {id: 1}, bb: {id: 2}, cc: {id: 3}};
+        var cache = forge.tls.createSessionCache(sessions);
+        ASSERT.deepEqual(cache.order, ['aa', 'bb', 'cc']);
+        ASSERT.deepEqual(Object.keys(sessions), ['aa', 'bb', 'cc']);
+        ASSERT.equal(cache.getSession('\xbb').id, 2);
+      });
+
+      it('should limit a given cache to its capacity', function() {
+        var sessions = {aa: {id: 1}, bb: {id: 2}, cc: {id: 3}};
+        var cache = forge.tls.createSessionCache(sessions, 2);
+        ASSERT.deepEqual(Object.keys(sessions), ['aa', 'bb']);
+        ['\xdd', '\xee', '\xff'].forEach(function(id) {
+          cache.setSession(id, {id: id});
+          ASSERT.equal(cache.order.length, 2);
+          ASSERT.equal(Object.keys(sessions).length, 2);
+        });
+        ASSERT.deepEqual(cache.order, ['ee', 'ff']);
+      });
     });
 
     describe('session resumption checks', function() {
