@@ -1,6 +1,24 @@
 Forge ChangeLog
 ===============
 
+## 1.6.0 - 2026-xx-xx
+
+### Security
+- **MODERATE**: Resumed TLS connections to a server can be replayed.
+  - A `forge.tls` server used the same server random for every resumption of a
+    session. A network attacker who recorded a resumed connection could send
+    the same bytes to the server again. The server accepted them as a new
+    connection of the same client, also with `verifyClient`, and processed
+    the application data again. The attacker can't read or change the data.
+    Only servers with a `sessionCache` are affected.
+  - Reported by Bhabani Sankar Das (@007bsd).
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-77vm-jqgc-x9wh](https://github.com/digitalbazaar/forge/security/advisories/GHSA-77vm-jqgc-x9wh)
+
+### Fixed
+- [tls] Use a new server random when a server resumes a session, as required by
+  RFC 5246.
+
 ## 1.5.0 - 2026-12-27
 
 ### Security

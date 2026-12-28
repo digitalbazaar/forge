@@ -1193,6 +1193,66 @@ require('../../lib/util');
         ASSERT.deepEqual(log.resuming, [false, true]);
       });
 
+      it('should not accept a replay of a resumed session', function() {
+        // see GHSA-77vm-jqgc-x9wh and PoC in /tests/pocs/
+        var clientCache = forge.tls.createSessionCache();
+        var serverCache = forge.tls.createSessionCache();
+
+        // a server that logs what it receives and its ServerHello random
+        function createLoggedServer(log, send) {
+          var server = createServer(serverCache, log, function(bytes) {
+            // 5 byte record header, 4 byte message header, 2 byte version
+            log.random = log.random || bytes.substr(11, 32);
+            send(bytes);
+          });
+          server.connected = function() {
+            log.connected++;
+          };
+          server.dataReady = function(c) {
+            log.data += c.data.getBytes();
+          };
+          return server;
+        }
+
+        var logs = [];
+        var sent;
+        for(var i = 0; i < 2; ++i) {
+          sent = [];
+          var log = {connected: 0, errors: [], data: '', random: null};
+          logs.push(log);
+          var end = {};
+          end.client = createClient(clientCache, {connected: 0, errors: []},
+            function(bytes) {
+              sent.push(bytes);
+              end.server.process(bytes);
+            });
+          end.server = createLoggedServer(log, function(bytes) {
+            end.client.process(bytes);
+          });
+          end.client.handshake();
+          ASSERT.equal(end.server.session.resuming, i === 1);
+          end.client.prepare('request');
+          end.client.close();
+          end.server.close();
+          ASSERT.deepEqual(log.errors, []);
+          ASSERT.equal(log.connected, 1);
+          ASSERT.equal(log.data, 'request');
+        }
+        ASSERT.notEqual(logs[0].random, logs[1].random);
+
+        // send the bytes of the resumed connection again
+        var replay = {connected: 0, errors: [], data: '', random: null};
+        var server = createLoggedServer(replay, function() {});
+        sent.forEach(function(bytes) {
+          server.process(bytes);
+        });
+        ASSERT.notEqual(replay.random, logs[1].random);
+        ASSERT.equal(replay.connected, 0);
+        ASSERT.equal(replay.data, '');
+        ASSERT.equal(replay.errors[0],
+          'Could not decrypt record or bad MAC.');
+      });
+
       it('should not resume a session for an empty session ID', function() {
         var log = {connected: 0, errors: [], resuming: []};
         var serverCache = forge.tls.createSessionCache();
