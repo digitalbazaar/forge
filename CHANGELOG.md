@@ -89,6 +89,9 @@ Forge ChangeLog
   or after the connection is closed. The payload was not encrypted.
   `prepareHeartbeatRequest()` returns false now, like `prepare()`.
 - [tls] Check the length of the premaster secret in a server.
+- [tls] Keep the sessions of an object that is passed to
+  `createSessionCache()` if there is no capacity. They were deleted. With a
+  capacity, the cache could grow without a limit.
 
 ## 1.5.0 - 2026-12-27
 
