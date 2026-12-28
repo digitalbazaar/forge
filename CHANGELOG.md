@@ -85,6 +85,10 @@ Forge ChangeLog
   - **NOTE**: A server that sets `cipherSuites` now refuses clients that offer
     none of these cipher suites. There is no change without the option.
 - [tls] Only resume a session with its cipher suite, as required by RFC 5246.
+- [tls] Do not send a heartbeat request before the first handshake is complete
+  or after the connection is closed. The payload was not encrypted.
+  `prepareHeartbeatRequest()` returns false now, like `prepare()`.
+- [tls] Check the length of the premaster secret in a server.
 
 ## 1.5.0 - 2026-12-27
 

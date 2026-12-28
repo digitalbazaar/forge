@@ -296,7 +296,7 @@ require('../../lib/util');
       it('should continue processing after a callback throws', function() {
         var log = {heartbeats: 0, errors: [], throwOnFirstHeartbeat: true};
         var c = createConnection(false, log);
-        c.prepareHeartbeatRequest('');
+        c.expectedHeartbeatPayload = '';
         ASSERT.throws(function() {
           c.process(repeat(HB_RESPONSE, 2) + ALERT);
         }, /heartbeat callback failed/);
@@ -1437,6 +1437,65 @@ require('../../lib/util');
           var log = _connect([AES_128], [AES_128]);
           ASSERT.deepEqual(log.errors, []);
           ASSERT.equal(log.resuming, true);
+        });
+      });
+
+      it('should not send a heartbeat request without keys', function() {
+        var log = {connected: 0, errors: []};
+        var sent = '';
+        var end = {};
+        end.client = createClient(null, log, function(bytes) {
+          sent += bytes;
+          end.server.process(bytes);
+        });
+        end.server = createServer(null, log, function(bytes) {
+          if(log.connected === 0) {
+            // during the handshake
+            ASSERT.equal(
+              end.client.prepareHeartbeatRequest('payload'), false);
+          }
+          end.client.process(bytes);
+        });
+        ASSERT.equal(end.client.prepareHeartbeatRequest('payload'), false);
+        ASSERT.equal(sent, '');
+        end.client.handshake();
+        ASSERT.equal(log.connected, 1);
+        ASSERT.notEqual(end.client.prepareHeartbeatRequest('payload'), false);
+        end.client.close();
+        ASSERT.equal(end.client.prepareHeartbeatRequest('payload'), false);
+        ASSERT.equal(sent.indexOf('payload'), -1);
+      });
+
+      it('should check the length of the premaster secret', function() {
+        var getBytes = forge.random.getBytes;
+        function _connect(length) {
+          var log = {connected: 0, errors: []};
+          var end = {};
+          end.client = createClient(null, log, function(bytes) {
+            end.server.process(bytes);
+          });
+          end.server = createServer(null, log, function(bytes) {
+            end.client.process(bytes);
+          });
+          // the client adds 46 random bytes to the 2 byte version
+          forge.random.getBytes = function(count, callback) {
+            return getBytes.call(
+              forge.random, count === 46 ? length - 2 : count, callback);
+          };
+          try {
+            end.client.handshake();
+          } finally {
+            forge.random.getBytes = getBytes;
+          }
+          return log;
+        }
+        ASSERT.deepEqual(_connect(48), {connected: 1, errors: []});
+        [2, 47, 49].forEach(function(length) {
+          var log = _connect(length);
+          ASSERT.equal(log.connected, 0);
+          // the same error as for a wrong premaster secret
+          ASSERT.ok(log.errors.indexOf(
+            'Could not decrypt record or bad MAC.') !== -1);
         });
       });
     });
