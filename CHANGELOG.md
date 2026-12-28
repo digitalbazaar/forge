@@ -57,6 +57,12 @@ Forge ChangeLog
     indented can still be read.
 - [pem] Apply the checks of 1.5.0 for truncated and malformed messages also to
   a first message after a byte order mark.
+- [x509] Reject chains with an rfc822Name constraint if an `emailAddress` in a
+  subject has a constructed encoding, which can't be checked. In 1.5.0, such an
+  address was not checked. Reported by Bhabani Sankar Das (@007bsd).
+- [x509] Reject chains with a dNSName constraint if the common name has a
+  constructed encoding and there are no DNS names in subjectAltName. Such a
+  name was not checked.
 
 ## 1.5.0 - 2026-12-27
 
