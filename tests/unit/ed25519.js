@@ -381,6 +381,79 @@ var UTIL = require('../../lib/util');
     });
 
     // see GHSA-6889-vf6x-f3g5 and PoC in /tests/pocs/
+    describe('GHSA-v3vf-h8hh-9hjq message encoding', function() {
+      // see GHSA-v3vf-h8hh-9hjq and PoC in /tests/pocs/
+      // RFC 8032 7.1 TEST 1 key
+      var kp = ED25519.generateKeyPair({seed: UTIL.hexToBytes(
+        '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60')});
+      // U+0163 has the low byte 'c'
+      var text = 'ab\u0163 \u00e9 \u20ac \ud83d\ude00';
+      var utf8 = 'ab\xc5\xa3 \xc3\xa9 \xe2\x82\xac \xf0\x9f\x98\x80';
+
+      // call fn as in a browser, without the global Buffer
+      function withoutBuffer(fn) {
+        var root = typeof global !== 'undefined' ? global : self;
+        var saved = root.Buffer;
+        root.Buffer = undefined;
+        try {
+          return fn();
+        } finally {
+          root.Buffer = saved;
+        }
+      }
+
+      function sign(message, encoding) {
+        return eb64(ED25519.sign({
+          message: message, encoding: encoding, privateKey: kp.privateKey}));
+      }
+
+      function check() {
+        var expected = sign(utf8, 'binary');
+        var verified = [text, 'abc'].map(function(message) {
+          return ED25519.verify({
+            message: message,
+            encoding: 'utf8',
+            signature: UTIL.decode64(sign('ab\u0163', 'utf8')),
+            publicKey: kp.publicKey
+          });
+        });
+        return {
+          signatures: ['utf8', 'utf-8', 'UTF-8'].map(function(encoding) {
+            return sign(text, encoding) === expected;
+          }),
+          binary: sign('\xe9', 'binary') === sign('\u00e9', 'utf8'),
+          ascii: sign('test', 'utf8') === sign('test', 'binary'),
+          verified: verified
+        };
+      }
+
+      var result = {
+        signatures: [true, true, true],
+        binary: false,
+        ascii: true,
+        verified: [false, false]
+      };
+
+      it('should encode a UTF-8 message', function() {
+        ASSERT.deepEqual(check(), result);
+      });
+
+      it('should encode a UTF-8 message without Buffer', function() {
+        ASSERT.deepEqual(withoutBuffer(check), result);
+      });
+
+      it('should sign the same bytes with and without Buffer', function() {
+        // checked with Node.js crypto
+        var expected =
+          '7HUH85Zj0YdbuenWhfiq1D/sa2kNWSJ+h/dG6dPsBcSWi22rTCpHdnWXhFbF' +
+          '9nUQfmMbjKfvS0QOEgfzKKw7AA==';
+        ASSERT.equal(sign(text, 'utf8'), expected);
+        ASSERT.equal(withoutBuffer(function() {
+          return sign(text, 'utf8');
+        }), expected);
+      });
+    });
+
     describe('GHSA-6889-vf6x-f3g5 small-order public key check', function() {
       var identity = '01' + repeat('00', 31);
       var zero = repeat('00', 32);
