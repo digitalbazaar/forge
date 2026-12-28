@@ -2981,6 +2981,65 @@ var UTIL = require('../../lib/util');
       ASSERT.equal(err.nameType, 'rfc822Name');
     });
 
+    it('should reject subject names in a constructed encoding', function() {
+      // see GHSA-pwc2-g68w-mhw7
+      // changes the last subject attribute to a constructed string of two
+      // parts (not valid DER, but OpenSSL reads it), and signs the certificate
+      function verifyConstructed(caExtensions, name, extensions) {
+        var ca = issue({
+          subject: dn('CA'), issuer: rootDn, ca: true, extensions: caExtensions
+        });
+        var cert = ASN1.fromDer(ASN1.toDer(PKI.certificateToAsn1(issue({
+          subject: [{name: 'organizationName', value: 'Org'}, name],
+          issuer: dn('CA'),
+          extensions: extensions
+        }))).getBytes());
+        var tbs = cert.value[0];
+        var value = tbs.value[5].value[1].value[0].value[1];
+        value.value = [value.value.substr(0, 5), value.value.substr(5)].map(
+          function(part) {
+            return ASN1.create(ASN1.Class.UNIVERSAL, value.type, false, part);
+          });
+        value.constructed = value.composed = true;
+        var md = MD.sha256.create();
+        md.update(ASN1.toDer(tbs).getBytes());
+        cert.value[2].value = '\x00' + keys.privateKey.sign(md);
+        var leaf = PKI.certificateFromAsn1(
+          ASN1.fromDer(ASN1.toDer(cert).getBytes()));
+        ASSERT.ok(UTIL.isArray(leaf.subject.attributes[1].value));
+        return PKI.verifyCertificateChain(caStore, [leaf, ca]);
+      }
+
+      function checkUnsupported(nameType, caExtension, name) {
+        var err = getError(function() {
+          verifyConstructed([caExtension], name, []);
+        });
+        ASSERT.equal(err.error, PKI.certificateError.unsupported_certificate);
+        ASSERT.equal(err.nameType, nameType);
+      }
+
+      var email = {name: 'emailAddress', value: 'user@evil.com'};
+      checkUnsupported(
+        'rfc822Name', nameConstraints([[1, 'example.com']]), email);
+      checkUnsupported(
+        'rfc822Name', nameConstraints([], [[1, 'evil.com']]), email);
+      var cn = {name: 'commonName', value: 'www.evil.com'};
+      checkUnsupported(
+        'dNSName', nameConstraints([[2, 'example.com']]), cn);
+      checkUnsupported(
+        'dNSName', nameConstraints([], [[2, 'evil.com']]), cn);
+
+      // no constraint of that type
+      ASSERT.equal(verifyConstructed(
+        [nameConstraints([[2, 'example.com']])], email, []), true);
+      ASSERT.equal(verifyConstructed(
+        [nameConstraints([[1, 'example.com']])], cn, []), true);
+      // the common name is not used if there are DNS names
+      ASSERT.equal(verifyConstructed(
+        [nameConstraints([[2, 'example.com']])], cn,
+        [san([{type: 2, value: 'www.example.com'}])]), true);
+    });
+
     it('should check the host of a uniformResourceIdentifier', function() {
       ASSERT.equal(verifyLeaf([nameConstraints([[6, '.example.com']])],
         dn('leaf'),
