@@ -63,6 +63,15 @@ Forge ChangeLog
 - [x509] Reject chains with a dNSName constraint if the common name has a
   constructed encoding and there are no DNS names in subjectAltName. Such a
   name was not checked.
+- [util] Return `null` in `bytesFromIP()`, `bytesFromIPv4()` and
+  `bytesFromIPv6()` for malformed IP addresses. Text after a number was
+  ignored, so a certificate for `1.2.3.4evil` was issued for `1.2.3.4`, and some
+  malformed IPv6 addresses were changed or had a wrong length. Reported by
+  @inanna-malick.
+  - **NOTE**: IPv4 addresses with leading zeros, such as `010.0.0.1`, are
+    rejected too, since some software reads them as octal.
+- [util] Fix `bytesFromIPv6()` for addresses with `::` at the start and seven
+  groups, such as `::2:3:4:5:6:7:8`. The result had 14 bytes.
 
 ## 1.5.0 - 2026-12-27
 
