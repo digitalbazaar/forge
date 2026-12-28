@@ -1317,6 +1317,128 @@ require('../../lib/util');
           client.handshake();
           ASSERT.deepEqual(log.errors, []);
         });
+
+      describe('cipher suites', function() {
+        var AES_128 = forge.tls.CipherSuites.TLS_RSA_WITH_AES_128_CBC_SHA;
+        var AES_256 = forge.tls.CipherSuites.TLS_RSA_WITH_AES_256_CBC_SHA;
+        var clientCache;
+        var serverCache;
+
+        beforeEach(function() {
+          clientCache = forge.tls.createSessionCache();
+          serverCache = forge.tls.createSessionCache();
+        });
+
+        // changeHello optionally changes the bytes of the ServerHello
+        function _connect(clientSuites, serverSuites, changeHello) {
+          var log = {connected: 0, errors: []};
+          var end = {};
+          end.client = createClient(clientCache, log, function(bytes) {
+            end.server.process(bytes);
+          });
+          end.server = createServer(serverCache, log, function(bytes) {
+            if(changeHello) {
+              bytes = changeHello(bytes);
+              changeHello = null;
+            }
+            end.client.process(bytes);
+          });
+          end.client.cipherSuites = clientSuites;
+          end.server.cipherSuites = serverSuites;
+          end.client.connected = end.server.connected = function(c) {
+            log.connected++;
+            log.suite = c.session.cipherSuite.name;
+            log.resuming = c.session.resuming;
+          };
+          end.client.handshake();
+          end.client.close();
+          end.server.close();
+          return log;
+        }
+
+        // sets the cipher suite after 5 byte record header, 4 byte message
+        // header, 2 byte version, 32 byte random and 33 byte session ID
+        function _setSuite(suite) {
+          return function(bytes) {
+            return bytes.substr(0, 76) +
+              String.fromCharCode(suite.id[0], suite.id[1]) + bytes.substr(78);
+          };
+        }
+
+        // both ends log their errors
+        function _checkRefused(log, message) {
+          ASSERT.equal(log.connected, 0);
+          ASSERT.ok(log.errors.indexOf(message) !== -1, log.errors.join());
+        }
+
+        it('should only use a cipher suite of the server', function() {
+          var log = _connect([AES_128, AES_256], [AES_256]);
+          ASSERT.deepEqual(log.errors, []);
+          ASSERT.equal(log.connected, 2);
+          ASSERT.equal(log.suite, AES_256.name);
+          // the client's preference is used
+          log = _connect([AES_128, AES_256], [AES_256, AES_128]);
+          ASSERT.equal(log.connected, 2);
+        });
+
+        it('should refuse clients without a common suite', function() {
+          var log = _connect([AES_128], [AES_256]);
+          _checkRefused(log, 'No cipher suites in common.');
+        });
+
+        it('should refuse a cipher suite that was not offered', function() {
+          var log = _connect(
+            [AES_256], [AES_128, AES_256], _setSuite(AES_128));
+          _checkRefused(log, 'No cipher suites in common.');
+        });
+
+        it('should resume a session with its cipher suite', function() {
+          var log = _connect([AES_256], [AES_128, AES_256]);
+          ASSERT.equal(log.resuming, false);
+          // the client prefers another one now
+          log = _connect([AES_128, AES_256], [AES_128, AES_256]);
+          ASSERT.deepEqual(log.errors, []);
+          ASSERT.equal(log.connected, 2);
+          ASSERT.equal(log.resuming, true);
+          ASSERT.equal(log.suite, AES_256.name);
+        });
+
+        it('should not resume with another cipher suite', function() {
+          _connect([AES_256], [AES_128, AES_256]);
+          // the client does not offer the cipher suite of the session
+          var log = _connect([AES_128], [AES_128, AES_256]);
+          ASSERT.deepEqual(log.errors, []);
+          ASSERT.equal(log.connected, 2);
+          ASSERT.equal(log.resuming, false);
+          ASSERT.equal(log.suite, AES_128.name);
+        });
+
+        it('should not resume with a suite the server refuses', function() {
+          _connect([AES_128], [AES_128, AES_256]);
+          var log = _connect([AES_128, AES_256], [AES_256]);
+          ASSERT.deepEqual(log.errors, []);
+          ASSERT.equal(log.connected, 2);
+          ASSERT.equal(log.resuming, false);
+          ASSERT.equal(log.suite, AES_256.name);
+        });
+
+        it('should refuse to resume with a changed suite', function() {
+          _connect([AES_128, AES_256], [AES_128, AES_256]);
+          var log = _connect(
+            [AES_128, AES_256], [AES_128, AES_256], _setSuite(AES_256));
+          _checkRefused(log, 'Invalid cipher suite for a resumed session.');
+        });
+
+        it('should resume a session without a cipher suite', function() {
+          // cached by an older version
+          _connect([AES_128], [AES_128]);
+          delete clientCache.cache[clientCache.order[0]].cipherSuite;
+          delete serverCache.cache[serverCache.order[0]].cipherSuite;
+          var log = _connect([AES_128], [AES_128]);
+          ASSERT.deepEqual(log.errors, []);
+          ASSERT.equal(log.resuming, true);
+        });
+      });
     });
 
     describe('session resumption checks', function() {

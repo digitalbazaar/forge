@@ -79,6 +79,12 @@ Forge ChangeLog
   negative, like `modInverse()`. It could loop forever.
 - [asn1] Reject BMPStrings with an odd length. The first byte of the next value
   was read as a part of the string.
+- [tls] Only use the cipher suites of the `cipherSuites` option. A server used
+  any supported cipher suite that a client offered, and a client accepted one
+  that it did not offer.
+  - **NOTE**: A server that sets `cipherSuites` now refuses clients that offer
+    none of these cipher suites. There is no change without the option.
+- [tls] Only resume a session with its cipher suite, as required by RFC 5246.
 
 ## 1.5.0 - 2026-12-27
 
