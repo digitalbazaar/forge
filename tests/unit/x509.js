@@ -2470,6 +2470,22 @@ var UTIL = require('../../lib/util');
     });
   });
 
+  describe('malformed IP addresses', function() {
+    ['subjectAltName', 'cRLDistributionPoints'].forEach(function(name) {
+      it('should not be used in ' + name, function() {
+        ['1.2.3.4evil', '1.2.3.256', '1::2::3', '12345::1'].forEach(
+          function(ip) {
+            ASSERT.throws(function() {
+              PKI.createCertificate().setExtensions([{
+                name: name,
+                altNames: [{type: 7, ip: ip}]
+              }]);
+            }, /not a valid IPv4 or IPv6 address/, ip);
+          });
+      });
+    });
+  });
+
   describe('unused bits of flags', function() {
     // see issue #1177
     // gets an extension of a parsed certificate with the given value

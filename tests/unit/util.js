@@ -540,6 +540,35 @@ var UTIL = require('../../lib/util');
       ASSERT.equal(addr, '2001:db8:0:1:1:1:1:1');
     });
 
+    it('should convert IP addresses at the limits', function() {
+      [
+        ['255.0.10.199', 'ff000ac7'],
+        ['::2:3:4:5:6:7:8', '00000002000300040005000600070008'],
+        ['1:2:3:4:5:6:7::', '00010002000300040005000600070000'],
+        ['1:2:3::5:6:7:8', '00010002000300000005000600070008'],
+        ['ABCD:ef::12', 'abcd00ef000000000000000000000012']
+      ].forEach(function(test) {
+        ASSERT.equal(UTIL.bytesToHex(UTIL.bytesFromIP(test[0])), test[1]);
+      });
+    });
+
+    it('should not convert malformed IP addresses', function() {
+      [
+        // IPv4
+        '1.2.3', '1.2.3.4.5', '1.2.3.', '.1.2.3', '1..2.3', '1.2.3.4evil',
+        '0x1.2.3.4', '1.2.3.0x4', ' 1.2.3.4', '1.2.3.4 ', '1.2.3.4\n',
+        '1.2.3.4\u0000', '1.2.3.+4', '1.2.3.-1', '1.2.3.256', '1.2.3.1e1',
+        '01.2.3.4', '1.2.3.00',
+        // IPv6
+        ':', ':::', '1:2', '1:2:3:4:5:6:7', '1:2:3:4:5:6:7:8:9', '1::2::3',
+        '1:2:3:4:5:6:7::8', '1:2:3:4::5:6:7:8', ':1::', '::1:', ':::1',
+        '1:::', '12345::1', 'g::1', '::1 ', '::1\n', 'fe80::1%eth0',
+        '::1/64', '[::1]'
+      ].forEach(function(ip) {
+        ASSERT.strictEqual(UTIL.bytesFromIP(ip), null, JSON.stringify(ip));
+      });
+    });
+
     it('should convert "foo" to its UTF-8 representation', function() {
       if(typeof Uint8Array === 'undefined') {
         return;
