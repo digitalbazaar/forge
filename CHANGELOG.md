@@ -49,6 +49,14 @@ Forge ChangeLog
 - [docs] Use `forge.util.createBuffer()` to encode the password in the Ed25519
   seed example. `forge.util.ByteBuffer` has no encoding parameter.
 - [kem] Reject RSA public keys with a modulus of less than 3.
+- [pem] Reject a string in `pem.decode()` if its first message has other text
+  or spaces before the BEGIN marker on the same line, and a later message has
+  not. OpenSSL and Node.js skip the first message in this case, as with
+  GHSA-2c5r-wgj8-9fr5 in 1.5.0. Reported by Bhabani Sankar Das (@007bsd).
+  - **NOTE**: Such strings are now an error. Strings in which all messages are
+    indented can still be read.
+- [pem] Apply the checks of 1.5.0 for truncated and malformed messages also to
+  a first message after a byte order mark.
 
 ## 1.5.0 - 2026-12-27
 
