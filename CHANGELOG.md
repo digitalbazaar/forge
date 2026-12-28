@@ -14,10 +14,31 @@ Forge ChangeLog
   - Reported by Bhabani Sankar Das (@007bsd).
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-77vm-jqgc-x9wh](https://github.com/digitalbazaar/forge/security/advisories/GHSA-77vm-jqgc-x9wh)
+- **MODERATE**: Ed25519 signatures of UTF-8 messages cover other text in
+  browsers.
+  - Without a global `Buffer`, as in browsers, `ed25519.sign()` and
+    `ed25519.verify()` ignored `encoding: 'utf8'` and used only the low byte of
+    each character of a string message. The signature of a text with characters
+    above U+00FF was also valid for another text. For example, a signature of
+    "adm\u0169n" was valid for "admin". Someone who can choose a part of a
+    signed text could get a signature for a text that the signer didn't see.
+    Node.js, messages that are not strings, and the `md` option are not
+    affected.
+  - Reported by Bhabani Sankar Das (@007bsd).
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-v3vf-h8hh-9hjq](https://github.com/digitalbazaar/forge/security/advisories/GHSA-v3vf-h8hh-9hjq)
 
 ### Fixed
 - [tls] Use a new server random when a server resumes a session, as required by
   RFC 5246.
+- [ed25519] Encode a string message with `encoding: 'utf8'` as UTF-8 if there
+  is no global `Buffer`.
+  - **NOTE**: In browsers, signatures of such messages with characters other
+    than ASCII were not valid in Node.js or other implementations. They are
+    now, but signatures that older versions made in a browser for such
+    messages fail to verify.
+- [docs] Use `forge.util.createBuffer()` to encode the password in the Ed25519
+  seed example. `forge.util.ByteBuffer` has no encoding parameter.
 
 ## 1.5.0 - 2026-12-27
 
