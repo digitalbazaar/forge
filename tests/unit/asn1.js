@@ -1654,5 +1654,20 @@ var UTIL = require('../../lib/util');
         //_test('02 04 FF FF FF FF', '02 01 FF');
       });
     })();
+
+    it('should reject a BMPString with an odd length', function() {
+      // SEQUENCE {BMPString, INTEGER 5}
+      var obj = ASN1.fromDer(UTIL.hexToBytes('30071e020041020105'));
+      ASSERT.equal(obj.value[0].value, 'A');
+      ASSERT.equal(obj.value[1].value, '\x05');
+      // was read as U+4102, followed by an INTEGER of 1 byte
+      ['30071e014102020105', '1e0141', '1e03004142'].forEach(function(hex) {
+        [true, false].forEach(function(strict) {
+          ASSERT.throws(function() {
+            ASN1.fromDer(UTIL.hexToBytes(hex), strict);
+          }, /^Error: Invalid BMPString; the length must be even\.$/);
+        });
+      });
+    });
   });
 })();

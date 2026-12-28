@@ -77,6 +77,8 @@ Forge ChangeLog
   modulus, never returned.
 - [jsbn] Return zero from `BigInteger.modPow()` if the modulus is zero or
   negative, like `modInverse()`. It could loop forever.
+- [asn1] Reject BMPStrings with an odd length. The first byte of the next value
+  was read as a part of the string.
 
 ## 1.5.0 - 2026-12-27
 
