@@ -308,6 +308,17 @@ require('../../lib/util');
         ASSERT.equal(log.heartbeats, 2);
         ASSERT.deepEqual(log.errors, ['Handshake failure.']);
       });
+
+      it('should not process heartbeat padding as a heartbeat', function() {
+        var log = {heartbeats: 0, errors: []};
+        var c = createConnection(false, log);
+        c.expectedHeartbeatPayload = '';
+        // heartbeat_response with padding that looks like another response
+        var fragment = forge.util.hexToBytes('020000' + '020000');
+        ASSERT.equal(c.process(record(24, fragment) + ALERT), 0);
+        ASSERT.equal(log.heartbeats, 1);
+        ASSERT.deepEqual(log.errors, ['Handshake failure.']);
+      });
     });
 
     // see GHSA-mvv2-m5qf-cfcc and PoC in /tests/pocs/
