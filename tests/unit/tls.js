@@ -1,6 +1,7 @@
 var ASSERT = require('assert');
 var forge = require('../../lib/forge');
 require('../../lib/tls');
+require('../../lib/tlssocket');
 require('../../lib/aesCipherSuites');
 require('../../lib/util');
 
@@ -1839,6 +1840,33 @@ require('../../lib/util');
         _checkResumed(log, false);
         ASSERT.ok(log.peer);
       });
+    });
+
+    it('should call a wrapped socket closed handler once', function() {
+      var closed = 0;
+      // like lib/socket.js, close() calls the closed handler itself
+      var socket = {
+        id: 1,
+        closed: function() {
+          ++closed;
+        },
+        error: function() {},
+        send: function() {
+          return true;
+        },
+        close: function() {
+          socket.closed({id: socket.id, type: 'close', bytesAvailable: 0});
+        }
+      };
+      forge.tls.wrapSocket({socket: socket});
+      socket.connected({id: socket.id, type: 'connect'});
+      // the server closes the connection
+      socket.closed({id: socket.id, type: 'close', bytesAvailable: 0});
+      ASSERT.equal(closed, 1);
+      // a new connection is closed again
+      socket.connected({id: socket.id, type: 'connect'});
+      socket.closed({id: socket.id, type: 'close', bytesAvailable: 0});
+      ASSERT.equal(closed, 2);
     });
   });
 })();
