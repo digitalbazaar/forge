@@ -178,5 +178,54 @@ var UTIL = require('../../lib/util');
         ASSERT.equal(cipher.output.toHex().substr(0, 16), v[3]);
       });
     });
+
+    describe('key and IV buffers', function() {
+      // see GHSA-5gg3-2xj6-mvj6
+      var KEY = UTIL.hexToBytes('88bca90e90875a7f0f79c384627bafb2');
+      var IV = UTIL.hexToBytes('0123456789abcdef');
+
+      function _run(cipher, iv, input) {
+        cipher.start(iv);
+        cipher.update(UTIL.createBuffer(input));
+        ASSERT.equal(cipher.finish(), true);
+        return cipher.output.getBytes();
+      }
+
+      it('should not change a key or IV buffer', function() {
+        var key = UTIL.createBuffer(KEY);
+        var iv = UTIL.createBuffer(IV);
+        var expected = _run(RC2.createEncryptionCipher(KEY), IV, 'message');
+        for(var i = 0; i < 2; ++i) {
+          var data = _run(RC2.createEncryptionCipher(key), iv, 'message');
+          ASSERT.equal(UTIL.bytesToHex(data), UTIL.bytesToHex(expected));
+          ASSERT.equal(
+            _run(RC2.createDecryptionCipher(key), iv, data), 'message');
+          ASSERT.equal(key.bytes(), KEY);
+          ASSERT.equal(iv.bytes(), IV);
+        }
+      });
+
+      it('should not change a key buffer in expandKey()', function() {
+        var key = UTIL.createBuffer(KEY);
+        var expanded = RC2.expandKey(key).toHex();
+        ASSERT.equal(expanded, RC2.expandKey(KEY).toHex());
+        ASSERT.equal(key.bytes(), KEY);
+      });
+
+      it('should not encrypt with an empty key', function() {
+        ['', UTIL.createBuffer()].forEach(function(key) {
+          ASSERT.throws(function() {
+            RC2.createEncryptionCipher(key);
+          }, /key is empty/);
+        });
+      });
+
+      it('should decrypt data encrypted with an emptied buffer', function() {
+        // 'message' encrypted by 1.6.0 with a buffer that was used before
+        var data = UTIL.hexToBytes('ba42487ec25ee316');
+        ASSERT.equal(
+          _run(RC2.createDecryptionCipher(''), IV, data), 'message');
+      });
+    });
   });
 })();
