@@ -241,5 +241,32 @@ var UTIL = require('../../lib/util');
         });
       });
     });
+
+    it('should not read a CSR or certificate with more elements', function() {
+      var keys = {
+        privateKey: PKI.privateKeyFromPem(_pem.privateKey),
+        publicKey: PKI.publicKeyFromPem(_pem.publicKey)
+      };
+      var csr = PKI.createCertificationRequest();
+      var cert = PKI.createCertificate();
+      csr.publicKey = cert.publicKey = keys.publicKey;
+      csr.setSubject([{name: 'commonName', value: 'a'}]);
+      csr.sign(keys.privateKey);
+      cert.sign(keys.privateKey);
+
+      function _check(obj, fromAsn1) {
+        obj = ASN1.fromDer(ASN1.toDer(obj));
+        fromAsn1(obj);
+        obj.value.push(
+          ASN1.create(ASN1.Class.UNIVERSAL, ASN1.Type.NULL, false, ''));
+        obj = ASN1.fromDer(ASN1.toDer(obj));
+        ASSERT.throws(function() {
+          fromAsn1(obj);
+        }, /has additional elements/);
+      }
+      _check(
+        PKI.certificationRequestToAsn1(csr), PKI.certificationRequestFromAsn1);
+      _check(PKI.certificateToAsn1(cert), PKI.certificateFromAsn1);
+    });
   });
 })();

@@ -74,6 +74,11 @@ Forge ChangeLog
 - Fix using a TLS client connection again if data arrived after it was closed.
 - `forge.rc2` doesn't change an IV given as a byte buffer anymore. It had the
   last encrypted block after its first use.
+- Reject X.509 certificates and certification requests with additional elements
+  after the signature. They were ignored, so anyone could add them without
+  making the signature invalid. OpenSSL rejects such certificates too.
+  - **NOTE**: Reading such a certificate or request now throws an error.
+  - Reported by @S1uMaker.
 
 ## 1.6.0 - 2026-12-28
 
