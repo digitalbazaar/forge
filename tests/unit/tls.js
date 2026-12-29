@@ -711,6 +711,60 @@ require('../../lib/util');
         ASSERT.deepEqual(log.errors, []);
       });
 
+      // a connection that behaves as if the handshake was completed
+      function _connected(server, log) {
+        var c = createConnection(server, log);
+        if(!server) {
+          c.handshake();
+        }
+        c.open = c.isConnected = true;
+        c.handshaking = false;
+        c.handshakes = 1;
+        log.sent = '';
+        return c;
+      }
+
+      function _record(type, fragment) {
+        var b = forge.util.createBuffer();
+        b.putByte(type);
+        b.putBytes('\x03\x01');
+        b.putInt16(fragment.length);
+        b.putBytes(fragment);
+        return b.getBytes();
+      }
+
+      it('should ignore the padding of a heartbeat request', function() {
+        // see GHSA-48r5-wwq4-2qgr
+        [true, false].forEach(function(server) {
+          var log = {sent: '', errors: []};
+          var c = _connected(server, log);
+          // the padding has the bytes of more requests
+          var padding = forge.util.fillString('\x01\x00\x00', 100);
+          c.process(_record(24, '\x01\x00\x03abc' + padding));
+          // one response: record header, type, length, payload, padding
+          ASSERT.equal(log.sent.length, 5 + 3 + 3 + 16);
+          ASSERT.equal(log.sent.substr(5, 6), '\x02\x00\x03abc');
+          // the next record is processed
+          c.process(REQUEST);
+          ASSERT.equal(log.sent.length, 2 * (5 + 3 + 3 + 16));
+          ASSERT.deepEqual(log.errors, []);
+        });
+      });
+
+      it('should answer HelloRequests in a record once', function() {
+        var log = {sent: '', errors: []};
+        var c = _connected(false, log);
+        // expect application data
+        c.expect = 7;
+        c.process(_record(22, forge.util.fillString('\x00\x00\x00\x00', 100)));
+        // no_renegotiation
+        ASSERT.equal(log.sent.length, 7);
+        ASSERT.equal(log.sent.substr(5), '\x01\x64');
+        c.process(_record(22, '\x00\x00\x00\x00'));
+        ASSERT.equal(log.sent.length, 14);
+        ASSERT.deepEqual(log.errors, []);
+      });
+
       it('should exchange heartbeats after a handshake', function(done) {
         var keys = forge.pki.rsa.generateKeyPair(512);
         var cert = forge.pki.createCertificate();
