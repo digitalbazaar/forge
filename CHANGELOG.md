@@ -1,6 +1,22 @@
 Forge ChangeLog
 ===============
 
+## 1.7.0 - 2027-xx-xx
+
+### Security
+- **MODERATE**: Denial of service in TLS via many heartbeat requests in one
+  record.
+  - `forge.tls` didn't ignore the padding of a heartbeat message, and read more
+    messages from it. A peer could send one record of 16 KiB with 5461 requests.
+    Each one got its own encrypted response, about 18 times as much data in
+    total, and blocked the event loop for up to a second. No client certificate
+    is needed for this if the server doesn't require one. Now a record has one
+    message, as in RFC 6520.
+  - A client also answers several HelloRequest messages in one record only once.
+  - Reported by @S1uMaker.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-48r5-wwq4-2qgr](https://github.com/digitalbazaar/forge/security/advisories/GHSA-48r5-wwq4-2qgr)
+
 ## 1.6.0 - 2026-12-28
 
 ### Security
