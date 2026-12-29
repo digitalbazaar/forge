@@ -1,7 +1,7 @@
 Forge ChangeLog
 ===============
 
-## 1.6.0 - 2026-xx-xx
+## 1.6.0 - 2026-12-28
 
 ### Security
 - **MODERATE**: Resumed TLS connections to a server can be replayed.
