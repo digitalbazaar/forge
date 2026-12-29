@@ -968,6 +968,90 @@ require('../../lib/util');
       });
     });
 
+    describe('input after the connection ended', function() {
+      // see GHSA-j6v4-636h-2898
+      var FATAL_ALERT = forge.util.hexToBytes('15030100020228');
+      var CLOSE_NOTIFY = forge.util.hexToBytes('15030100020100');
+      // application data
+      var RECORD = forge.util.hexToBytes('1703010100') +
+        forge.util.fillString('x', 256);
+
+      function _createConnection(server) {
+        var c = forge.tls.createConnection({
+          server: server,
+          verify: function() {
+            return true;
+          },
+          tlsDataReady: function(c) {
+            c.tlsData.getBytes();
+          },
+          dataReady: function() {},
+          closed: function() {},
+          error: function(c, error) {
+            c.errors.push(error.message);
+          }
+        });
+        c.errors = [];
+        if(!server) {
+          c.handshake();
+        }
+        return c;
+      }
+
+      function _checkInput(c) {
+        for(var i = 0; i < 100; ++i) {
+          c.process(RECORD);
+        }
+        ASSERT.ok(c.input.length() <= RECORD.length, c.input.length());
+      }
+
+      [true, false].forEach(function(server) {
+        var name = server ? 'server' : 'client';
+        it('should not be kept by a ' + name + ' after an alert', function() {
+          var c = _createConnection(server);
+          c.process(FATAL_ALERT);
+          _checkInput(c);
+          ASSERT.deepEqual(c.errors, ['Handshake failure.']);
+        });
+
+        it('should not be kept by a ' + name + ' after an error', function() {
+          var c = _createConnection(server);
+          c.process(forge.util.fillString('x', 5));
+          _checkInput(c);
+          ASSERT.deepEqual(c.errors, ['Incompatible TLS version.']);
+        });
+
+        it('should not be kept by a ' + name + ' after close_notify',
+        function() {
+          var c = _createConnection(server);
+          c.process(CLOSE_NOTIFY);
+          _checkInput(c);
+        });
+      });
+
+      it('should not affect a new handshake', function() {
+        var c = _createConnection(false);
+        c.process(CLOSE_NOTIFY);
+        c.process(RECORD);
+        c.handshake();
+        // ServerHello with an empty body
+        c.process(forge.util.hexToBytes('160301000402000000'));
+        ASSERT.equal(c.errors.length, 1);
+        ASSERT.ok(/ServerHello/.test(c.errors[0]), c.errors[0]);
+      });
+
+      it('should not affect a new handshake after a failure', function() {
+        var c = _createConnection(false);
+        c.process(FATAL_ALERT);
+        c.process(RECORD);
+        c.errors = [];
+        c.handshake();
+        c.process(forge.util.hexToBytes('160301000402000000'));
+        ASSERT.equal(c.errors.length, 1);
+        ASSERT.ok(/ServerHello/.test(c.errors[0]), c.errors[0]);
+      });
+    });
+
     describe('fatal alerts', function() {
       // see GHSA-7v6x-962f-pq9p and PoC in /tests/pocs/
       function createKeys() {
