@@ -16,6 +16,20 @@ Forge ChangeLog
   - Reported by @S1uMaker.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-48r5-wwq4-2qgr](https://github.com/digitalbazaar/forge/security/advisories/GHSA-48r5-wwq4-2qgr)
+- **MODERATE**: Denial of service in TLS via input after a connection ended.
+  - After a TLS connection failed, `process()` still stored all data that it got
+    but never read it. The same happened for a client after the server closed the
+    connection. A peer could cause a failure before the handshake and then
+    send data until the process ran out of memory or `process()` threw an error
+    at about 512 MiB. Applications that close the socket in the `error`
+    and `closed` handlers, `forge.tls.wrapSocket()`, and `forge.http` are not
+    affected.
+  - Reported by Raiders (@Raiders0786).
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-j6v4-636h-2898](https://github.com/digitalbazaar/forge/security/advisories/GHSA-j6v4-636h-2898)
+
+### Fixed
+- Fix using a TLS client connection again if data arrived after it was closed.
 
 ## 1.6.0 - 2026-12-28
 
