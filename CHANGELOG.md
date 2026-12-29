@@ -27,9 +27,23 @@ Forge ChangeLog
   - Reported by Raiders (@Raiders0786).
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-j6v4-636h-2898](https://github.com/digitalbazaar/forge/security/advisories/GHSA-j6v4-636h-2898)
+- **MODERATE**: RC2 uses a fixed key if a key buffer is used more than once.
+  - Creating an RC2 cipher with a key given as a byte buffer emptied the buffer.
+    The next cipher that was created with the same buffer got an empty key,
+    without an error, and encrypted data that anyone can decrypt. Keys given as
+    strings are not affected.
+  - **NOTE**: If you use RC2 with a key buffer for more than one cipher, treat
+    the data that was encrypted after the first use as public, and encrypt it
+    again. It can be decrypted with an empty string as the key.
+  - **NOTE**: Creating a cipher to encrypt with an empty key now throws an error.
+  - Reported by @notzenco.
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-5gg3-2xj6-mvj6](https://github.com/digitalbazaar/forge/security/advisories/GHSA-5gg3-2xj6-mvj6)
 
 ### Fixed
 - Fix using a TLS client connection again if data arrived after it was closed.
+- `forge.rc2` doesn't change an IV given as a byte buffer anymore. It had the
+  last encrypted block after its first use.
 
 ## 1.6.0 - 2026-12-28
 
