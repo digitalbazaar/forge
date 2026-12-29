@@ -39,6 +39,23 @@ Forge ChangeLog
   - Reported by @notzenco.
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-5gg3-2xj6-mvj6](https://github.com/digitalbazaar/forge/security/advisories/GHSA-5gg3-2xj6-mvj6)
+- **MODERATE**: Decrypting PKCS#7 messages reveals if the RSA padding is valid.
+  - `decrypt()` of PKCS#7 `EnvelopedData` had different errors for an encrypted
+    key with invalid PKCS#1 v1.5 padding and one with valid padding. An attacker
+    who can send very many messages to an application, and can tell if it
+    decrypted them, could decrypt a message that was sent to someone else
+    (Bleichenbacher's attack). The private key is not revealed. Now decryption
+    continues with another key if the padding is invalid, as in RFC 3218 and in
+    OpenSSL.
+  - **NOTE**: Decrypting with the wrong private key now has the error "Symmetric
+    decryption failed." instead of "Encryption block is invalid.". In about 1 of
+    256 cases there is no error, and the content is random data. Use
+    `findRecipient()` to find the right recipient instead of trying keys.
+  - **NOTE**: `decrypt()` of a private key still throws an error if the padding is
+    invalid. Protocols that use it need their own protection, or RSA-OAEP.
+  - Reported by @AmirWilayah, @notzenco and Raiders (@Raiders0786).
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-wvxr-g9gj-rrpp](https://github.com/digitalbazaar/forge/security/advisories/GHSA-wvxr-g9gj-rrpp)
 
 ### Fixed
 - Fix using a TLS client connection again if data arrived after it was closed.

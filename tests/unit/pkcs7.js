@@ -451,6 +451,111 @@ var UTIL = require('../../lib/util');
         'Today is Boomtime, the 9th day of Discord in the YOLD 3178\r\n');
     });
 
+    describe('encrypted keys with invalid padding', function() {
+      // see GHSA-wvxr-g9gj-rrpp
+      var privateKey = PKI.privateKeyFromPem(_pem.privateKey);
+      var publicKey = PKI.setRsaPublicKey(privateKey.n, privateKey.e);
+      var size = Math.ceil(privateKey.n.bitLength() / 8);
+
+      // creates a message with an RSA block of 00 type 55..55 00 key
+      function _message(type, key, cipher, content) {
+        var p7 = PKCS7.messageFromPem(_pem.p7);
+        var block = '\x00' + type +
+          UTIL.fillString('U', size - 3 - key.length) + '\x00' + key;
+        p7.recipients[0].encryptedContent.content =
+          publicKey.encrypt(block, 'RAW');
+        p7.encryptedContent.algorithm = PKI.oids[cipher];
+        p7.encryptedContent.content = UTIL.createBuffer(content);
+        return p7;
+      }
+
+      function _decrypt(p7, key) {
+        try {
+          p7.decrypt(p7.recipients[0], key || privateKey);
+        } catch(ex) {
+          return ex.message;
+        }
+        return 'decrypted';
+      }
+
+      [
+        ['aes128-CBC', 16, 16],
+        ['aes192-CBC', 24, 16],
+        ['aes256-CBC', 32, 16],
+        ['des-EDE3-CBC', 24, 8],
+        ['desCBC', 8, 8]
+      ].forEach(function(test) {
+        it('should have the same result w/' + test[0], function() {
+          var key = UTIL.fillString('k', test[1]);
+          // no content, and a block that isn't valid with any of the keys
+          ['', UTIL.fillString('c', test[2])].forEach(function(content) {
+            var results = [
+              _message('\x02', key, test[0], content),
+              _message('\x02', 'short', test[0], content),
+              _message('\x01', key, test[0], content)
+            ].map(function(p7) {
+              return _decrypt(p7);
+            });
+            var expected = content ? 'Symmetric decryption failed.' : 'decrypted';
+            ASSERT.deepEqual(results, [expected, expected, expected]);
+          });
+        });
+      });
+
+      it('should use the same key each time', function() {
+        function _key(type) {
+          var p7 = _message(type, 'short', 'aes256-CBC', '');
+          p7.decrypt(p7.recipients[0], privateKey);
+          return UTIL.bytesToHex(p7.encryptedContent.key.data);
+        }
+        ASSERT.equal(_key('\x01').length, 64);
+        ASSERT.equal(_key('\x01'), _key('\x01'));
+        ASSERT.notEqual(_key('\x01'), _key('\x02'));
+      });
+
+      it('should support private keys without values', function() {
+        var p7 = _message('\x01', 'short', 'aes256-CBC', '');
+        ASSERT.equal(_decrypt(p7, {
+          decrypt: function(data) {
+            return privateKey.decrypt(data);
+          }
+        }), 'decrypted');
+        ASSERT.equal(p7.encryptedContent.key.data.length, 32);
+      });
+
+      it('should support private keys that return a buffer', function() {
+        var p7 = PKCS7.messageFromPem(_pem.p7);
+        p7.decrypt(p7.recipients[0], {
+          decrypt: function(data) {
+            return UTIL.createBuffer(privateKey.decrypt(data));
+          }
+        });
+        ASSERT.equal(
+          p7.content,
+          'Today is Boomtime, the 9th day of Discord in the YOLD 3178\r\n');
+      });
+
+      it('should report errors that don\'t depend on the key', function() {
+        var p7 = _message('\x02', 'short', 'aes256-CBC', '');
+        p7.recipients[0].encryptedContent.content = 'short';
+        ASSERT.equal(_decrypt(p7), 'Encrypted message length is invalid.');
+        p7 = _message('\x02', 'short', 'rc2-40-CBC', '');
+        ASSERT.ok(/^Unsupported symmetric cipher/.test(_decrypt(p7)));
+      });
+
+      it('should decrypt after trying another recipient', function() {
+        var p7 = PKCS7.messageFromPem(_pem.p7);
+        var bad = _message('\x01', 'short', 'aes256-CBC', '').recipients[0];
+        ASSERT.throws(function() {
+          p7.decrypt(bad, privateKey);
+        }, /^Error: Symmetric decryption failed\.$/);
+        p7.decrypt(p7.recipients[0], privateKey);
+        ASSERT.equal(
+          p7.content,
+          'Today is Boomtime, the 9th day of Discord in the YOLD 3178\r\n');
+      });
+    });
+
     it('should 3des-decrypt message', function() {
       var p7 = PKCS7.messageFromPem(_pem.p73des);
       var privateKey = PKI.privateKeyFromPem(_pem.privateKey);
