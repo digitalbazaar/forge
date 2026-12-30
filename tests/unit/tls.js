@@ -1,6 +1,7 @@
 var ASSERT = require('assert');
 var forge = require('../../lib/forge');
 require('../../lib/tls');
+require('../../lib/tlssocket');
 require('../../lib/aesCipherSuites');
 require('../../lib/util');
 
@@ -1976,6 +1977,58 @@ require('../../lib/util');
         var log = _connect({virtualHost: 'a.test', verifyClient: true});
         _checkResumed(log, false);
         ASSERT.ok(log.peer);
+      });
+    });
+
+    // see PR #1184
+    describe('wrapped sockets', function() {
+      // creates a socket with a log of its events; its close() calls closed()
+      // like the ones of forge.net
+      function _create(log) {
+        var socket = {id: 1};
+        ['connected', 'closed', 'data', 'error'].forEach(function(name) {
+          socket[name] = function() {
+            log.push(name);
+          };
+        });
+        socket.send = function() {
+          return true;
+        };
+        socket.close = function() {
+          socket.closed({id: 1, type: 'close', bytesAvailable: 0});
+        };
+        return socket;
+      }
+
+      it('should call closed once if the server closes', function() {
+        var log = [];
+        var socket = _create(log);
+        forge.tls.wrapSocket({socket: socket});
+        socket.connected({id: 1, type: 'connect'});
+        socket.closed({id: 1, type: 'close'});
+        ASSERT.deepEqual(log, ['error', 'closed']);
+        // another connection
+        socket.connected({id: 1, type: 'connect'});
+        socket.closed({id: 1, type: 'close'});
+        ASSERT.deepEqual(log, ['error', 'closed', 'error', 'closed']);
+      });
+
+      it('should call closed once if the client closes', function() {
+        var log = [];
+        var socket = _create(log);
+        var tlsSocket = forge.tls.wrapSocket({socket: socket});
+        socket.connected({id: 1, type: 'connect'});
+        tlsSocket.close();
+        ASSERT.deepEqual(log, ['closed']);
+      });
+
+      it('should call closed for each failed connection', function() {
+        var log = [];
+        var socket = _create(log);
+        forge.tls.wrapSocket({socket: socket});
+        socket.closed({id: 1, type: 'close'});
+        socket.closed({id: 1, type: 'close'});
+        ASSERT.deepEqual(log, ['closed', 'closed']);
       });
     });
   });
