@@ -2486,6 +2486,91 @@ var UTIL = require('../../lib/util');
     });
   });
 
+  describe('unique IDs', function() {
+    // writes and reads a certificate; change() can change its TBSCertificate
+    function _read(change, subjectId) {
+      var key = PKI.privateKeyFromPem(_pem.privateKey);
+      var cert = PKI.createCertificate();
+      cert.publicKey = PKI.publicKeyFromPem(_pem.publicKey);
+      cert.setSubject([{name: 'commonName', value: 'a'}], subjectId);
+      cert.setIssuer([{name: 'commonName', value: 'a'}]);
+      cert.setExtensions([{name: 'basicConstraints', cA: true}]);
+      cert.sign(key, MD.sha256.create());
+      var obj = PKI.certificateToAsn1(cert);
+      if(change) {
+        change(obj.value[0].value);
+        obj.value[2].value = '\x00' + key.sign(MD.sha256.create().update(
+          ASN1.toDer(obj.value[0]).getBytes()));
+      }
+      return PKI.certificateFromAsn1(ASN1.fromDer(ASN1.toDer(obj)));
+    }
+
+    // creates an ID as in RFC 5280
+    function _id(type, hex) {
+      return ASN1.create(ASN1.Class.CONTEXT_SPECIFIC, type, false,
+        UTIL.hexToBytes(hex));
+    }
+
+    function _check(cert, issuerId, subjectId) {
+      ASSERT.strictEqual(cert.issuer.uniqueId, issuerId);
+      ASSERT.strictEqual(cert.subject.uniqueId, subjectId);
+      ASSERT.strictEqual(cert.getExtension('basicConstraints').cA, true);
+      ASSERT.ok(cert.verify(cert));
+      // kept when it's written again
+      ASSERT.ok(cert.verify(
+        PKI.certificateFromPem(PKI.certificateToPem(cert))));
+    }
+
+    it('should be read, with the extensions after them', function() {
+      _check(_read(), undefined, undefined);
+      _check(_read(function(tbs) {
+        tbs.splice(7, 0, _id(1, '006162'));
+      }), 'ab', undefined);
+      _check(_read(function(tbs) {
+        tbs.splice(7, 0, _id(2, '006364'));
+      }), undefined, 'cd');
+      _check(_read(function(tbs) {
+        tbs.splice(7, 0, _id(1, '006162'), _id(2, '006364'));
+      }), 'ab', 'cd');
+      // written by forge, also one that is ASN.1
+      _check(_read(null, 'ab'), undefined, 'ab');
+      _check(_read(null, '\x05\x00'), undefined, '\x05\x00');
+    });
+
+    it('should be ignored if they are not supported', function() {
+      ['', '00', '0460'].forEach(function(hex) {
+        _check(_read(function(tbs) {
+          tbs.splice(7, 0, _id(2, hex));
+        }), undefined, undefined);
+      });
+    });
+
+    it('should reject other elements before or after the extensions',
+      function() {
+        [
+          function(tbs) {
+            tbs.splice(7, 0, _id(4, '006162'));
+          },
+          function(tbs) {
+            tbs.splice(7, 0, _id(2, '006162'), _id(1, '006162'));
+          },
+          function(tbs) {
+            tbs.push(_id(2, '006162'));
+          },
+          function(tbs) {
+            tbs.push(tbs[7]);
+          },
+          function(tbs) {
+            tbs[7] = _id(3, '3000');
+          }
+        ].forEach(function(change) {
+          ASSERT.throws(function() {
+            _read(change);
+          }, /TBSCertificate has unexpected elements/);
+        });
+      });
+  });
+
   describe('unused bits of flags', function() {
     // see issue #1177
     // gets an extension of a parsed certificate with the given value
