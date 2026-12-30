@@ -97,6 +97,11 @@ Forge ChangeLog
   - **NOTE**: Such data now throws an error. A malformed message without a later
     one, and several messages that are all indented, are still read.
   - Reported by Inanna Malick (@inanna-malick).
+- Reject AES-GCM IVs and additional data given as an object with an invalid
+  `read` offset. With an infinite offset, the IV was used like an empty one,
+  which reveals the hash subkey. Don't use IVs from others, also with this fix:
+  if an IV is used twice with the same key, AES-GCM isn't secure.
+  - Reported by zx (@manus-use).
 
 ## 1.6.0 - 2026-12-28
 
