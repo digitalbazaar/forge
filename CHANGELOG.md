@@ -79,6 +79,17 @@ Forge ChangeLog
   making the signature invalid. OpenSSL rejects such certificates too.
   - **NOTE**: Reading such a certificate or request now throws an error.
   - Reported by @S1uMaker.
+- Read X.509 certificates with an `issuerUniqueID` or `subjectUniqueID` as in
+  RFC 5280. The IDs and all extensions of such a certificate were ignored, so
+  critical extensions and name constraints weren't checked for it. It couldn't
+  be used as a CA certificate.
+  - **NOTE**: Reading a certificate with unexpected elements between or after
+    the fields of the `TBSCertificate` now throws an error. They were ignored
+    too.
+  - Reported by @helmipradita.
+- `asn1.toDer()` doesn't remove a leading 0x00 or 0xFF byte from values with the
+  context-specific tag 2 anymore. It did this for INTEGERs with the same tag
+  number, and changed a `subjectUniqueID` when a certificate was written again.
 
 ## 1.6.0 - 2026-12-28
 

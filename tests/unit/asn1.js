@@ -125,6 +125,19 @@ var UTIL = require('../../lib/util');
       });
     });
 
+    it('should only shorten INTEGERs when converting to DER', function() {
+      function _toDer(tagClass, value) {
+        return ASN1.toDer(ASN1.create(
+          tagClass, ASN1.Type.INTEGER, false, value)).toHex();
+      }
+      ASSERT.equal(_toDer(ASN1.Class.UNIVERSAL, '\x00\x01'), '020101');
+      ASSERT.equal(_toDer(ASN1.Class.UNIVERSAL, '\xff\x80'), '020180');
+      ASSERT.equal(
+        _toDer(ASN1.Class.CONTEXT_SPECIFIC, '\x00\x01'), '82020001');
+      ASSERT.equal(
+        _toDer(ASN1.Class.CONTEXT_SPECIFIC, '\xff\x80'), '8202ff80');
+    });
+
     it('should convert INTEGER 0 to DER', function() {
       ASSERT.equal(ASN1.integerToDer(0).toHex(), '00');
     });
