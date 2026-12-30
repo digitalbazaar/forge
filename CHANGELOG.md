@@ -116,6 +116,9 @@ Forge ChangeLog
   - Reported and fixed by @hikaru0706.
 - [x509] `setAttributes()` and `addAttribute()` of a certification request don't
   change the given attributes and their extensions anymore either.
+- [tls] Sockets from `forge.tls.wrapSocket()` call `closed` only once if the
+  server closes the connection.
+  - Reported by @ZeroOps-HQ.
 
 ## 1.6.0 - 2026-12-28
 
