@@ -102,6 +102,12 @@ Forge ChangeLog
   which reveals the hash subkey. Don't use IVs from others, also with this fix:
   if an IV is used twice with the same key, AES-GCM isn't secure.
   - Reported by zx (@manus-use).
+- Limit the sizes of RSA private keys: primes of at most 8192 bits, a public
+  exponent within the limits for public keys, and `dP` and `dQ` smaller than
+  their primes. A crafted private key could block for more than a minute.
+  - **NOTE**: Using a private key above these limits now throws an error. Keys
+    of up to 16384 bits with two primes of the same size still work.
+  - Reported by Raiders (@Raiders0786).
 
 ## 1.6.0 - 2026-12-28
 
