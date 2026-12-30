@@ -1494,6 +1494,32 @@ var UTIL = require('../../lib/util');
         }, /Invalid IV parameter/);
       });
 
+      it('should reject an aes-gcm iv with an invalid read offset',
+        function() {
+          // see GHSA-j34j-mc76-r5jr; with Infinity, the tag of an empty message
+          // was the hash subkey
+          [Infinity, -Infinity, NaN, -1, 0.5, 12, 13].forEach(function(read) {
+            ASSERT.throws(function() {
+              encrypt({iv: {data: iv, read: read}});
+            }, /Invalid IV parameter/, 'read: ' + read);
+          });
+          [Infinity, -Infinity, NaN, -1, 0.5, 21].forEach(function(read) {
+            ASSERT.throws(function() {
+              encrypt({iv: iv, additionalData: {data: adata, read: read}});
+            }, /Invalid additional data parameter/, 'read: ' + read);
+          });
+          // buffers that were read in part, or completely
+          var buffer = UTIL.createBuffer('xyz' + iv);
+          buffer.getBytes(3);
+          ASSERT.equal(encrypt({iv: buffer, additionalData: adata}), tag);
+          ASSERT.equal(
+            encrypt({iv: {data: iv, read: 0}, additionalData: adata}), tag);
+          buffer = UTIL.createBuffer(adata);
+          buffer.getBytes();
+          ASSERT.equal(
+            encrypt({iv: iv, additionalData: buffer}), encrypt({iv: iv}));
+        });
+
       it('should accept an aes-gcm iv as a typed array or buffer', function() {
         var arr = toUint8Array(iv);
         ASSERT.equal(encrypt({iv: iv, additionalData: adata}), tag);
