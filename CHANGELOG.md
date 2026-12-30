@@ -126,6 +126,11 @@ Forge ChangeLog
   none.
 - [tls] Fix `setSessionCache()` of sockets from `forge.tls.wrapSocket()`. It
   always threw an error.
+- [tls] Read handshake messages that are split over several records. They only
+  worked in one record, so connecting to a server with a certificate chain of
+  more than 16 KiB failed. The size of a message is limited to 128 KiB.
+- [tls] Call `error` once if `getPrivateKey` doesn't return a PEM-formatted
+  private key. Some values caused a TypeError, others two calls.
 
 ## 1.6.0 - 2026-12-28
 
