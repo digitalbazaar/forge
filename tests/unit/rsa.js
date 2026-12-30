@@ -420,6 +420,58 @@ var UTIL = require('../../lib/util');
         }, message);
       });
 
+      // see GHSA-j3h5-r78g-hjq4
+      describe('size limits', function() {
+        // an odd number with the given number of bits
+        function _odd(bits) {
+          return BigInteger.ONE.shiftLeft(bits - 1).add(BigInteger.ONE);
+        }
+
+        function _reject(values, message) {
+          var key = _setKey(values);
+          ASSERT.throws(function() {
+            _sign(key);
+          }, message);
+          ASSERT.throws(function() {
+            key.decrypt(UTIL.fillString(
+              '\x01', Math.ceil(key.n.bitLength() / 8)), 'RAW');
+          }, message);
+        }
+
+        it('should reject a private key with a very large prime', function() {
+          var p = _odd(8193);
+          var q = _odd(64);
+          var n = p.multiply(q);
+          _reject({n: n, p: p, q: q}, /a prime is larger than 8192 bits/);
+          _reject({n: n, p: q, q: p}, /a prime is larger than 8192 bits/);
+        });
+
+        it('should reject a private key with large exponents', function() {
+          var key = _setKey({});
+          var message = /an exponent is too large/;
+          _reject({e: key.n}, message);
+          // the same values modulo p - 1 and q - 1
+          _reject({dP: key.dP.add(key.p).subtract(_bn(1))}, message);
+          _reject({dQ: key.dQ.add(key.q).subtract(_bn(1))}, message);
+          // e has at most 64 bits if n is larger than 3072 bits
+          var p = _odd(2048);
+          var q = _odd(1536);
+          _reject({n: p.multiply(q), p: p, q: q, e: _odd(65)}, message);
+        });
+
+        it('should use a private key with a long public exponent', function() {
+          var key = _setKey({});
+          var phi = key.p.subtract(_bn(1)).multiply(key.q.subtract(_bn(1)));
+          var d = _bn(65537);
+          var e = d.modInverse(phi);
+          ASSERT.ok(e.bitLength() > 64);
+          var other = RSA.setPrivateKey(key.n, e, d, key.p, key.q);
+          var md = MD.sha1.create().update('0123456789abcdef');
+          ASSERT.ok(RSA.setPublicKey(key.n, e).verify(
+            md.digest().getBytes(), _sign(other)));
+        });
+      });
+
       it('should use primes in any order', function() {
         var key = _setKey({});
         var swapped = RSA.setPrivateKey(key.n, key.e, key.d, key.q, key.p);
