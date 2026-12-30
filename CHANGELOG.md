@@ -131,6 +131,17 @@ Forge ChangeLog
   more than 16 KiB failed. The size of a message is limited to 128 KiB.
 - [tls] Call `error` once if `getPrivateKey` doesn't return a PEM-formatted
   private key. Some values caused a TypeError, others two calls.
+- [x509] Read all flags of a `keyUsage` or `nsCertType` extension. If its bits
+  were also valid ASN.1, it had no flags.
+  - **NOTE**: Reading a certificate or a request with a constructed BIT STRING
+    in such an extension now throws an error. OpenSSL reads its flags, but it
+    isn't valid DER.
+- [pem] Reject an encrypted message without a `DEK-Info` header. The check for
+  it never ran.
+- [pkcs7] `messageFromAsn1()` and `messageFromPem()` have an error message for a
+  message without content, instead of a TypeError.
+- [pkcs7] Fix a TypeError when writing a message with
+  `unauthenticatedAttributes`.
 
 ## 1.6.0 - 2026-12-28
 
