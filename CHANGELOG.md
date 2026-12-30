@@ -1,7 +1,7 @@
 Forge ChangeLog
 ===============
 
-## 1.7.0 - 2027-xx-xx
+## 1.7.0 - 2026-12-30
 
 ### Security
 - **MODERATE**: Denial of service in TLS via many heartbeat requests in one
