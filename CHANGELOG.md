@@ -90,6 +90,13 @@ Forge ChangeLog
 - `asn1.toDer()` doesn't remove a leading 0x00 or 0xFF byte from values with the
   context-specific tag 2 anymore. It did this for INTEGERs with the same tag
   number, and changed a `subjectUniqueID` when a certificate was written again.
+- Reject more PEM data where OpenSSL skips the first message and reads a later
+  one: with other text after the BEGIN or END marker of the first message, with
+  characters in its body that aren't base64 or whitespace, or if the later
+  message is after exactly 254 bytes on its line, or a multiple of that.
+  - **NOTE**: Such data now throws an error. A malformed message without a later
+    one, and several messages that are all indented, are still read.
+  - Reported by Inanna Malick (@inanna-malick).
 
 ## 1.6.0 - 2026-12-28
 
