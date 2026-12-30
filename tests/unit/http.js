@@ -208,4 +208,140 @@ require('../../lib/tlssocket');
         _getTlsOptions('https://b.example', {verify: custom}).verify, custom);
     });
   });
+
+  describe('http sockets', function() {
+    before(function() {
+      // `http.createClient()` needs a global `URL`: Node.js 10 or later
+      if(typeof URL === 'undefined') {
+        this.skip();
+      }
+    });
+
+    // creates a client with one socket that calls its handlers right away
+    function _createClient(url, options) {
+      var input = FORGE.util.createBuffer();
+      var socket = {
+        id: 1,
+        up: false,
+        fail: !!options,
+        sent: '',
+        connect: function(options) {
+          socket.host = options.host;
+          socket.port = options.port;
+          if(socket.fail) {
+            socket.error({id: 1, type: 'ioError', message: 'refused'});
+            return socket.closed({id: 1, type: 'close'});
+          }
+          socket.up = true;
+          socket.connected({id: 1, type: 'connect'});
+        },
+        close: function() {
+          if(socket.up) {
+            socket.up = false;
+            socket.closed({id: 1, type: 'close'});
+          }
+        },
+        destroy: function() {},
+        isConnected: function() {
+          return socket.up;
+        },
+        send: function(bytes) {
+          socket.sent += bytes;
+          return true;
+        },
+        receive: function(count) {
+          return input.getBytes(count);
+        },
+        respond: function(bytes) {
+          input.putBytes(bytes);
+          socket.data({id: 1, bytesAvailable: input.length()});
+        }
+      };
+      var client = HTTP.createClient({
+        url: url,
+        caCerts: [],
+        persistCookies: false,
+        primeTlsSockets: !!options,
+        socketPool: {
+          flashApi: null,
+          createSocket: function() {
+            return socket;
+          }
+        }
+      });
+      var log = [];
+      return {
+        client: client,
+        socket: socket,
+        log: log,
+        send: function() {
+          client.send({
+            request: HTTP.createRequest({method: 'GET', path: '/'}),
+            bodyReady: function(e) {
+              log.push(e.response.body);
+            },
+            error: function(e) {
+              log.push(e.message);
+            }
+          });
+        }
+      };
+    }
+
+    var response = 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n';
+
+    it('should use the host and port of the URL', function() {
+      [
+        ['http://a.example', '80', 'a.example'],
+        ['http://a.example:80', '80', 'a.example'],
+        ['http://a.example:443', '443', 'a.example:443'],
+        ['http://a.example:8080/path', '8080', 'a.example:8080']
+      ].forEach(function(test) {
+        var end = _createClient(test[0]);
+        end.send();
+        ASSERT.equal(end.socket.host, 'a.example');
+        ASSERT.equal(end.socket.port, test[1]);
+        ASSERT.ok(
+          end.socket.sent.indexOf('\r\nHost: ' + test[2] + '\r\n') !== -1);
+      });
+      var end = _createClient('https://a.example');
+      end.send();
+      ASSERT.equal(end.socket.port, '443');
+    });
+
+    it('should connect again if the server closed the connection', function() {
+      var end = _createClient('http://a.example');
+      ['aa', 'bb'].forEach(function(body) {
+        end.send();
+        end.socket.respond(response + body);
+        end.socket.close();
+        ASSERT.equal(end.client.idle.length, 1);
+      });
+      ASSERT.deepEqual(end.log, ['aa', 'bb']);
+    });
+
+    it('should close an idle connection with other data', function() {
+      var end = _createClient('http://a.example');
+      end.send();
+      end.socket.respond(response + 'aa');
+      end.socket.respond(response + 'bb');
+      ASSERT.equal(end.socket.up, false);
+      ASSERT.equal(end.client.idle.length, 1);
+      end.send();
+      end.socket.respond(response + 'cc');
+      ASSERT.deepEqual(end.log, ['aa', 'cc']);
+    });
+
+    it('should use a socket that failed to connect early', function() {
+      var end = _createClient('https://a.example', {prime: true});
+      ASSERT.equal(end.client.idle.length, 1);
+      end.send();
+      ASSERT.deepEqual(end.log, ['refused']);
+    });
+
+    it('should set the session cache of a TLS socket', function() {
+      var socket = FORGE.tls.wrapSocket({socket: {id: 1}});
+      socket.setSessionCache({});
+    });
+  });
 })();
