@@ -268,5 +268,35 @@ var UTIL = require('../../lib/util');
         PKI.certificationRequestToAsn1(csr), PKI.certificationRequestFromAsn1);
       _check(PKI.certificateToAsn1(cert), PKI.certificateFromAsn1);
     });
+
+    it('should not change attributes that are used again', function() {
+      var attr;
+      function _create(set) {
+        var csr = PKI.createCertificationRequest();
+        csr.publicKey = PKI.publicKeyFromPem(_pem.publicKey);
+        csr.setSubject([{name: 'commonName', value: 'a'}]);
+        set(csr);
+        csr.sign(PKI.privateKeyFromPem(_pem.privateKey));
+        csr = PKI.certificationRequestFromPem(
+          PKI.certificationRequestToPem(csr));
+        return csr.getAttribute({name: 'extensionRequest'})
+          .extensions[0].altNames[0].value;
+      }
+      [function(csr) {
+        csr.setAttributes([attr]);
+      }, function(csr) {
+        csr.addAttribute(attr);
+      }].forEach(function(set) {
+        attr = {name: 'extensionRequest', extensions: [{
+          name: 'subjectAltName', altNames: [{type: 2, value: 'one.test'}]
+        }]};
+        ASSERT.equal(_create(set), 'one.test');
+        ASSERT.deepEqual(attr, {name: 'extensionRequest', extensions: [{
+          name: 'subjectAltName', altNames: [{type: 2, value: 'one.test'}]
+        }]});
+        attr.extensions[0].altNames = [{type: 2, value: 'two.test'}];
+        ASSERT.equal(_create(set), 'two.test');
+      });
+    });
   });
 })();

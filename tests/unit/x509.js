@@ -2571,6 +2571,43 @@ var UTIL = require('../../lib/util');
       });
   });
 
+  describe('extensions used for several certificates', function() {
+    // see PR #1183
+    function _create(publicKey, extensions) {
+      var cert = PKI.createCertificate();
+      cert.publicKey = publicKey;
+      cert.setSubject([{name: 'commonName', value: 'a'}]);
+      cert.setIssuer([{name: 'commonName', value: 'a'}]);
+      cert.setExtensions(extensions);
+      cert.sign(PKI.privateKeyFromPem(_pem.privateKey), MD.sha256.create());
+      return PKI.certificateFromPem(PKI.certificateToPem(cert));
+    }
+
+    it('should have the values of each certificate', function() {
+      var publicKey = PKI.publicKeyFromPem(_pem.publicKey);
+      var other = PKI.setRsaPublicKey(publicKey.n, publicKey.n);
+      var extensions = [{name: 'subjectKeyIdentifier'}, {
+        name: 'subjectAltName', altNames: [{type: 2, value: 'one.test'}]
+      }];
+      var one = _create(publicKey, extensions);
+      extensions[1].altNames = [{type: 2, value: 'two.test'}];
+      var two = _create(other, extensions);
+      [one, two].forEach(function(cert) {
+        ASSERT.ok(cert.verifySubjectKeyIdentifier());
+      });
+      ASSERT.equal(
+        one.getExtension('subjectAltName').altNames[0].value, 'one.test');
+      ASSERT.equal(
+        two.getExtension('subjectAltName').altNames[0].value, 'two.test');
+    });
+
+    it('should not be changed', function() {
+      var extensions = [{name: 'basicConstraints', cA: true}];
+      _create(PKI.publicKeyFromPem(_pem.publicKey), extensions);
+      ASSERT.deepEqual(extensions, [{name: 'basicConstraints', cA: true}]);
+    });
+  });
+
   describe('unused bits of flags', function() {
     // see issue #1177
     // gets an extension of a parsed certificate with the given value

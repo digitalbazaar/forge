@@ -108,6 +108,14 @@ Forge ChangeLog
   - **NOTE**: Using a private key above these limits now throws an error. Keys
     of up to 16384 bits with two primes of the same size still work.
   - Reported by Raiders (@Raiders0786).
+- [x509] `setExtensions()` of a certificate doesn't change the given extensions
+  anymore. If they were used again for another certificate, it got the encoded
+  values of the first one, such as its alternative names and key identifier.
+  - **NOTE**: `cert.extensions` is now a new array with copies of the given
+    extensions.
+  - Reported and fixed by @hikaru0706.
+- [x509] `setAttributes()` and `addAttribute()` of a certification request don't
+  change the given attributes and their extensions anymore either.
 
 ## 1.6.0 - 2026-12-28
 
