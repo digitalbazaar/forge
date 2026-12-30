@@ -368,6 +368,63 @@ var PEM = require('../../lib/pem');
           ASSERT.deepEqual(_decode(' ' + A + B + END), ['DEF']);
         });
 
+      it('should reject a first message with other text in its lines',
+        function() {
+          // see GHSA-ccvm-fpwg-3f8f; OpenSSL reads the second message
+          var BEGIN = '-----BEGIN A-----';
+          [
+            // after BEGIN
+            BEGIN + ':\nQUJD\n' + END,
+            BEGIN + 'QUJD\n' + END,
+            BEGIN + '\rQUJD\n' + END,
+            BEGIN + ' Proc-Type: 4,CLEAR\n\nQUJD\n' + END,
+            // in the body
+            BEGIN + '\nQU:JD\n' + END,
+            BEGIN + '\nQUJD\n:\n' + END,
+            BEGIN + '\nQU\fJD\n' + END,
+            BEGIN + '\nQU\u00a0JD\n' + END,
+            BEGIN + '\nProc-Type: 4,CLEAR\n\nQU:JD\n' + END,
+            // after END
+            A + '-----END A----- x\n',
+            A + '-----END A-----\u00a0\n',
+            A + '-----END A------\n'
+          ].forEach(function(message) {
+            _checkInvalid(message + B + END);
+            _checkInvalid(message + 'text\n' + B + END);
+            // no other message to read
+            ASSERT.deepEqual(_decode(message), ['ABC']);
+            // not the first message
+            ASSERT.deepEqual(
+              _decode(B + END + message + B + END), ['DEF', 'ABC', 'DEF']);
+          });
+        });
+
+      it('should reject a first message if a part of a long line is the next',
+        function() {
+          function _fill(chr, count) {
+            return new Array(count + 1).join(chr);
+          }
+          // OpenSSL reads lines in parts of 254 bytes
+          [
+            _fill('x', 254), _fill(' ', 508), _fill('\u20ac', 254),
+            _fill('\xe9', 127), _fill('\ud83d\ude00', 127), _fill('\xe9', 254)
+          ].forEach(function(text) {
+            _checkInvalid(' ' + A + END + text + B + END);
+            ASSERT.deepEqual(
+              _decode(' ' + A + END + 'x' + text + B + END), ['ABC', 'DEF']);
+            ASSERT.deepEqual(_decode(A + END + text + B + END), ['ABC', 'DEF']);
+          });
+        });
+
+      it('should decode several messages that OpenSSL does not read',
+        function() {
+          var messages = '\n' + A + END + B + END;
+          ASSERT.deepEqual(
+            _decode(messages.replace(/\n/g, '\n    ')), ['ABC', 'DEF']);
+          ASSERT.deepEqual(
+            _decode(messages.replace(/\n/g, '\r')), ['ABC', 'DEF']);
+        });
+
       it('should allow a byte order mark before the first message',
         function() {
           ['\ufeff', '\xef\xbb\xbf'].forEach(function(bom) {
