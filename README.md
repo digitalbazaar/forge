@@ -206,29 +206,23 @@ Forge natively runs in a [Node.js][] environment:
 
     npm test
 
-### Running automated tests with Headless Chrome
+### Running automated tests in browsers
 
-Automated testing is done via [Karma][]. By default it will run the tests with
-Headless Chrome.
+The same tests also run in Chromium, Firefox, and WebKit. They are bundled with
+[esbuild][] and the browsers are controlled with [Playwright][]. Install its
+browsers first:
 
-    npm run test-karma
+    npx playwright install
 
-Is 'mocha' reporter output too verbose? Other reporters are available. Try
-'dots', 'progress', or 'tap'.
+Then run the tests in all of the browsers:
 
-    npm run test-karma -- --reporters progress
+    npm run test-browser
 
-By default [webpack][] is used. [Browserify][] can also be used.
+Or choose the browsers, only run tests with a matching title, or show the
+browser windows:
 
-    BUNDLER=browserify npm run test-karma
-
-### Running automated tests with one or more browsers
-
-You can also specify one or more browsers to use.
-
-    npm run test-karma -- --browsers Chrome,Firefox,Safari,ChromeHeadless
-
-The reporter option and `BUNDLER` environment variable can also be used.
+    npm run test-browser -- firefox webkit
+    npm run test-browser -- --grep x509 --headed chromium
 
 ### Running manual tests in a browser
 
@@ -2081,7 +2075,6 @@ Financial support is welcome and helps contribute to further development:
 [GCM]: https://en.wikipedia.org/wiki/GCM_mode
 [HMAC]: https://en.wikipedia.org/wiki/HMAC
 [JavaScript]: https://en.wikipedia.org/wiki/JavaScript
-[Karma]: https://karma-runner.github.io/
 [Libera.Chat]: https://libera.chat/
 [MD5]: https://en.wikipedia.org/wiki/MD5
 [NPM]: https://www.npmjs.com/
@@ -2092,6 +2085,7 @@ Financial support is welcome and helps contribute to further development:
 [PKCS#5]: https://en.wikipedia.org/wiki/PKCS
 [PKCS#7]: https://en.wikipedia.org/wiki/Cryptographic_Message_Syntax
 [PayPal]: https://www.paypal.com/
+[Playwright]: https://playwright.dev/
 [RC2]: https://en.wikipedia.org/wiki/RC2
 [SHA-1]: https://en.wikipedia.org/wiki/SHA-1
 [SHA-256]: https://en.wikipedia.org/wiki/SHA-256
@@ -2101,6 +2095,7 @@ Financial support is welcome and helps contribute to further development:
 [TLS]: https://en.wikipedia.org/wiki/Transport_Layer_Security
 [UMD]: https://github.com/umdjs/umd
 [X.509]: https://en.wikipedia.org/wiki/X.509
+[esbuild]: https://esbuild.github.io/
 [freenode]: https://freenode.net/
 [unpkg]: https://unpkg.com/
 [webpack]: https://webpack.github.io/
