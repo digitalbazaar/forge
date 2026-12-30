@@ -250,9 +250,9 @@ require('../../lib/util');
       it('should process a message fragmented over many records', function() {
         var log = {heartbeats: 0, errors: []};
         var c = createConnection(true, log);
-        // ClientHello header announcing a 16 MiB message, then many 1-byte
-        // fragments of it
-        var data = record(22, forge.util.hexToBytes('01ffffff')) +
+        // ClientHello header announcing a message with the maximum size, then
+        // many 1-byte fragments of it
+        var data = record(22, forge.util.hexToBytes('0101fffc')) +
           repeat(record(22, '\x00'), COUNT);
         var rval = c.process(data);
         ASSERT.equal(rval, 0);
@@ -2029,6 +2029,178 @@ require('../../lib/util');
         socket.closed({id: 1, type: 'close'});
         socket.closed({id: 1, type: 'close'});
         ASSERT.deepEqual(log, ['closed', 'closed']);
+      });
+    });
+
+    describe('split handshake messages', function() {
+      // one record for each part of a message
+      function _split(bytes, size, encrypted) {
+        var input = forge.util.createBuffer(bytes);
+        var output = forge.util.createBuffer();
+        while(!input.isEmpty()) {
+          var type = input.getByte();
+          var version = input.getBytes(2);
+          var fragment = input.getBytes(input.getInt16());
+          // the Finished message after ChangeCipherSpec is encrypted
+          encrypted.now = encrypted.now || type === 20;
+          var length = type === 22 && !encrypted.now ? size : fragment.length;
+          for(var i = 0; i < fragment.length; i += length) {
+            _putRecord(output, type, version, fragment.substr(i, length));
+          }
+        }
+        return output.getBytes();
+      }
+
+      function _putRecord(output, type, version, fragment) {
+        output.putByte(type);
+        output.putBytes(version);
+        output.putInt16(fragment.length);
+        output.putBytes(fragment);
+      }
+
+      function _createKeys(commentLength) {
+        var keys = forge.pki.rsa.generateKeyPair(512);
+        var cert = forge.pki.createCertificate();
+        cert.publicKey = keys.publicKey;
+        cert.serialNumber = '01';
+        cert.validity.notAfter.setFullYear(
+          cert.validity.notBefore.getFullYear() + 1);
+        cert.setSubject([{name: 'commonName', value: 'a.test'}]);
+        cert.setIssuer([{name: 'commonName', value: 'a.test'}]);
+        cert.setExtensions([{
+          id: '1.2.3.4', value: new Array(commentLength + 1).join('x')
+        }]);
+        cert.sign(keys.privateKey);
+        return {
+          cert: forge.pki.certificateToPem(cert),
+          key: forge.pki.privateKeyToPem(keys.privateKey)
+        };
+      }
+
+      // connects and sends a message, options.client and options.server can
+      // replace the options of a connection
+      function _connect(options) {
+        var log = {connected: 0, data: '', errors: []};
+        var end = {};
+        function _create(server, other) {
+          var encrypted = {now: false};
+          var config = {
+            server: server,
+            verifyClient: true,
+            verify: function() {
+              return true;
+            },
+            connected: function() {
+              log.connected++;
+            },
+            getCertificate: function() {
+              return options.keys.cert;
+            },
+            getPrivateKey: function() {
+              return options.keys.key;
+            },
+            tlsDataReady: function(c) {
+              var bytes = c.tlsData.getBytes();
+              end[other].process(options.size ?
+                _split(bytes, options.size, encrypted) : bytes);
+            },
+            dataReady: function(c) {
+              log.data += c.data.getBytes();
+            },
+            closed: function() {},
+            error: function(c, error) {
+              log.errors.push(
+                (server ? 'server: ' : 'client: ') + error.message);
+            }
+          };
+          var changes = options[server ? 'server' : 'client'] || {};
+          for(var name in changes) {
+            config[name] = changes[name];
+          }
+          return forge.tls.createConnection(config);
+        }
+        end.client = _create(false, 'server');
+        end.server = _create(true, 'client');
+        end.client.handshake();
+        if(log.connected === 2) {
+          end.client.prepare('ping');
+        }
+        return log;
+      }
+
+      var keys = _createKeys(1);
+
+      it('should read messages split over several records', function() {
+        [1, 3, 4, 5, 50, 300].forEach(function(size) {
+          ASSERT.deepEqual(
+            _connect({keys: keys, size: size}),
+            {connected: 2, data: 'ping', errors: []}, 'size: ' + size);
+        });
+      });
+
+      it('should read certificates longer than one record', function() {
+        ASSERT.deepEqual(
+          _connect({keys: _createKeys(40000)}),
+          {connected: 2, data: 'ping', errors: []});
+      });
+
+      function _createServer(errors) {
+        return forge.tls.createConnection({
+          server: true,
+          tlsDataReady: function(c) {
+            c.tlsData.clear();
+          },
+          connected: function() {},
+          dataReady: function() {},
+          closed: function() {},
+          error: function(c, error) {
+            errors.push(error.message);
+          }
+        });
+      }
+
+      function _record(fragment) {
+        var record = forge.util.createBuffer();
+        _putRecord(record, 22, '\x03\x02', fragment);
+        return record.getBytes();
+      }
+
+      it('should limit the length of a message', function() {
+        // 128 KiB including the type and length
+        var errors = [];
+        _createServer(errors).process(_record('\x01\x01\xff\xfc'));
+        ASSERT.deepEqual(errors, []);
+        _createServer(errors).process(_record('\x01\x01\xff\xfd'));
+        ASSERT.deepEqual(errors, ['Handshake message is too long.']);
+      });
+
+      it('should not keep a message for a client that is closed', function() {
+        var client = forge.tls.createConnection({
+          server: false,
+          tlsDataReady: function() {},
+          connected: function() {},
+          dataReady: function() {},
+          closed: function() {},
+          error: function() {}
+        });
+        client.process(_record('\x02\x00'));
+        ASSERT.equal(client.fragmented, null);
+      });
+
+      it('should have one error if there is no valid private key', function() {
+        [null, undefined, 'x', keys.cert].forEach(function(key) {
+          function getPrivateKey() {
+            return key;
+          }
+          var log = _connect({keys: keys, server: {
+            getPrivateKey: getPrivateKey
+          }});
+          ASSERT.deepEqual(log.errors.sort(), [
+            'client: Internal error.', 'server: Could not get private key.']);
+          log = _connect({keys: keys, client: {getPrivateKey: getPrivateKey}});
+          ASSERT.deepEqual(log.errors.sort(), [
+            'client: Could not get private key.', 'server: Internal error.']);
+        });
       });
     });
   });
