@@ -447,5 +447,19 @@ var PEM = require('../../lib/pem');
         ASSERT.deepEqual(_decode(A + END + B), ['ABC']);
       });
     });
+
+    it('should refuse an encrypted message without DEK-Info', function() {
+      function _decode(headers) {
+        return PEM.decode(
+          '-----BEGIN A-----\r\n' + headers +
+          '\r\nQUJD\r\n-----END A-----\r\n');
+      }
+      ASSERT.throws(function() {
+        _decode('Proc-Type: 4,ENCRYPTED\r\n');
+      }, /"DEK-Info" header must be present/);
+      ASSERT.equal(_decode('Proc-Type: 4,MIC-ONLY\r\n')[0].body, 'ABC');
+      ASSERT.equal(_decode(
+        'Proc-Type: 4,ENCRYPTED\r\nDEK-Info: A,00\r\n')[0].body, 'ABC');
+    });
   });
 })();

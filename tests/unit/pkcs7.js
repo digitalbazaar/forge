@@ -1,5 +1,6 @@
 var ASSERT = require('assert');
 var forge = require('../../lib/forge');
+var ASN1 = require('../../lib/asn1');
 var PKCS7 = require('../../lib/pkcs7');
 var PKI = require('../../lib/pki');
 var AES = require('../../lib/aes');
@@ -914,5 +915,32 @@ var UTIL = require('../../lib/util');
       ASSERT.equal(pem, _pem.signedDataWithAttrs1949GeneralizedTime);
     });
 
+
+    it('should refuse a message without content', function() {
+      ['envelopedData', 'encryptedData', 'signedData'].forEach(function(name) {
+        var type = ASN1.create(
+          ASN1.Class.UNIVERSAL, ASN1.Type.OID, false,
+          ASN1.oidToDer(PKI.oids[name]).getBytes());
+        var content = ASN1.create(ASN1.Class.CONTEXT_SPECIFIC, 0, true, []);
+        [[type], [type, content]].forEach(function(value) {
+          ASSERT.throws(function() {
+            PKCS7.messageFromAsn1(ASN1.create(
+              ASN1.Class.UNIVERSAL, ASN1.Type.SEQUENCE, true, value));
+          }, /The message has no content/);
+        });
+      });
+    });
+
+    it('should write unauthenticated attributes', function() {
+      var p7 = PKCS7.createSignedData();
+      p7.content = UTIL.createBuffer('a');
+      p7.addSigner({key: _pem.privateKey, certificate: _pem.certificate});
+      p7.signers[0].unauthenticatedAttributes = [{
+        type: PKI.oids.signingTime, value: new Date('2020-01-01T00:00:00Z')
+      }];
+      p7.sign();
+      var der = ASN1.toDer(p7.toAsn1()).getBytes();
+      ASSERT.ok(der.indexOf('200101000000Z') !== -1);
+    });
   });
 })();

@@ -2648,6 +2648,19 @@ var UTIL = require('../../lib/util');
       ASSERT.equal(_getFlags('keyUsage', '04020080'), '');
     });
 
+    it('should read or refuse all other flags', function() {
+      // the bits 0500 are also an ASN.1 NULL value
+      ASSERT.equal(
+        _getFlags('keyUsage', '0303000500'), 'keyCertSign,encipherOnly');
+      ASSERT.equal(_getFlags('nsCertType', '0303000500'), 'sslCA,objCA');
+      ['keyUsage', 'nsCertType'].forEach(function(name) {
+        ASSERT.throws(function() {
+          // a constructed BIT STRING
+          _parse(name, '230403020106');
+        }, /Invalid (keyUsage|nsCertType) extension/);
+      });
+    });
+
     it('should ignore unused bits of nsCertType', function() {
       ASSERT.equal(_getFlags('nsCertType', '030206ff'), 'client,server');
       ASSERT.equal(_getFlags('nsCertType', '03020204'), 'sslCA');
