@@ -119,6 +119,13 @@ Forge ChangeLog
 - [tls] Sockets from `forge.tls.wrapSocket()` call `closed` only once if the
   server closes the connection.
   - Reported by @ZeroOps-HQ.
+- [http] Fix a TypeError if a server closes an idle connection or sends other
+  data on it, or if a socket can't connect with `primeTlsSockets`.
+- [http] Fix the default `Host` header, which was the whole origin such as
+  `https://example.com`, and pass the default port to the socket if the URL has
+  none.
+- [tls] Fix `setSessionCache()` of sockets from `forge.tls.wrapSocket()`. It
+  always threw an error.
 
 ## 1.6.0 - 2026-12-28
 
