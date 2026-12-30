@@ -1,6 +1,7 @@
 var ASSERT = require('assert');
 var ASN1 = require('../../lib/asn1');
 var PKI = require('../../lib/pki');
+var UTIL = require('../../lib/util');
 
 (function() {
   var _pem = {
@@ -180,6 +181,65 @@ var PKI = require('../../lib/pki');
       // version 0 as 0000
       var info = parts[0].slice(parts[0].indexOf('\x02\x01\x00') + 3);
       ASSERT.equal(_verify(_sequence('\x02\x02\x00\x00' + info)), false);
+    });
+
+    // see GHSA-v6p7-jm4p-3j8h and PoC in /tests/pocs/
+    describe('requested extensions', function() {
+      // writes and reads a request for an extension with the given value
+      function _read(name, hex) {
+        var csr = PKI.createCertificationRequest();
+        csr.publicKey = PKI.publicKeyFromPem(_pem.publicKey);
+        csr.setSubject([{name: 'commonName', value: 'a'}]);
+        csr.setAttributes([{
+          name: 'extensionRequest',
+          extensions: [{id: PKI.oids[name], value: UTIL.hexToBytes(hex)}]
+        }]);
+        csr.sign(PKI.privateKeyFromPem(_pem.privateKey));
+        return PKI.certificationRequestFromPem(
+          PKI.certificationRequestToPem(csr))
+          .getAttribute({name: 'extensionRequest'}).extensions[0];
+      }
+
+      it('should be read', function() {
+        ASSERT.deepEqual(_read('subjectAltName', '30058203612e62').altNames,
+          [{type: 2, value: 'a.b'}]);
+        ASSERT.deepEqual(_read('subjectAltName', '3000').altNames, []);
+        // directoryName and otherName are constructed
+        ASSERT.deepEqual(
+          _read('subjectAltName', '300ea4023000a00806022a03a0020500')
+            .altNames.map(function(name) {
+              return name.type;
+            }), [4, 0]);
+        ASSERT.strictEqual(
+          _read('extKeyUsage', '300a06082b06010505070301').serverAuth, true);
+      });
+
+      it('should not have names with a tag number in the next byte',
+        function() {
+          // dNSName a, and one that starts with 9f02
+          ASSERT.throws(function() {
+            _read('subjectAltName', '30078201619f020161');
+          }, /tag numbers above 30 are not supported/);
+        });
+
+      it('should not have a SEQUENCE without the constructed bit', function() {
+        ['subjectAltName', 'issuerAltName'].forEach(function(name) {
+          ASSERT.throws(function() {
+            _read(name, '10058203612e62');
+          }, /Invalid (subject|issuer)AltName extension/);
+        });
+        ASSERT.throws(function() {
+          _read('extKeyUsage', '100a06082b06010505070301');
+        }, /Invalid extKeyUsage extension/);
+      });
+
+      it('should not have constructed names', function() {
+        ['a1', 'a2', 'a6'].forEach(function(tag) {
+          ASSERT.throws(function() {
+            _read('subjectAltName', '3005' + tag + '03160161');
+          }, /Invalid subjectAltName extension/);
+        });
+      });
     });
   });
 })();

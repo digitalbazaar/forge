@@ -56,6 +56,19 @@ Forge ChangeLog
   - Reported by @AmirWilayah, @notzenco and Raiders (@Raiders0786).
   - CVE ID: [CVE-TBD]()
   - GHSA ID: [GHSA-wvxr-g9gj-rrpp](https://github.com/digitalbazaar/forge/security/advisories/GHSA-wvxr-g9gj-rrpp)
+- **MODERATE**: Alternative names in certificate requests can be hidden.
+  - Two malformed forms of a `subjectAltName` extension were read without an
+    error, but with other names than OpenSSL reads. An application that checks
+    the names in a certificate request and then copies the extension to a
+    certificate could issue a certificate for a name that it didn't see.
+  - **NOTE**: `asn1.fromDer()` now throws an error for tag numbers above 30. It
+    doesn't support them, and read wrong data before.
+  - **NOTE**: Reading a certificate or a request now throws an error if
+    `subjectAltName`, `issuerAltName` or `extKeyUsage` isn't a SEQUENCE, or if a
+    mail address, DNS name or URI in it is constructed.
+  - Reported by Raiders (@Raiders0786).
+  - CVE ID: [CVE-TBD]()
+  - GHSA ID: [GHSA-v6p7-jm4p-3j8h](https://github.com/digitalbazaar/forge/security/advisories/GHSA-v6p7-jm4p-3j8h)
 
 ### Fixed
 - Fix using a TLS client connection again if data arrived after it was closed.
