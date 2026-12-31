@@ -1828,6 +1828,64 @@ var UTIL = require('../../lib/util');
       );
     });
 
+    it('should reject certificates with extensions that are not version 3',
+      function() {
+        var keys = {
+          privateKey: PKI.privateKeyFromPem(_pem.privateKey),
+          publicKey: PKI.publicKeyFromPem(_pem.publicKey)
+        };
+        var rootAttrs = [
+          {name: 'commonName', value: 'Test Root CA'}
+        ];
+        var rootCert = PKI.createCertificate();
+        rootCert.publicKey = keys.publicKey;
+        rootCert.serialNumber = '01';
+        rootCert.validity.notBefore = new Date();
+        rootCert.validity.notAfter = new Date();
+        rootCert.validity.notAfter.setFullYear(
+          rootCert.validity.notBefore.getFullYear() + 1);
+        rootCert.setSubject(rootAttrs);
+        rootCert.setIssuer(rootAttrs);
+        rootCert.setExtensions([
+          {name: 'basicConstraints', cA: true, critical: true},
+          {name: 'keyUsage', keyCertSign: true, cRLSign: true,
+            critical: true}
+        ]);
+        rootCert.sign(keys.privateKey, MD.sha256.create());
+
+        var leafAttrs = [
+          {name: 'commonName', value: 'leaf.example.com'}
+        ];
+        var leafCert = PKI.createCertificate();
+        leafCert.publicKey = keys.publicKey;
+        leafCert.serialNumber = '02';
+        leafCert.validity.notBefore = new Date();
+        leafCert.validity.notAfter = new Date();
+        leafCert.validity.notAfter.setFullYear(
+          leafCert.validity.notBefore.getFullYear() + 1);
+        leafCert.setSubject(leafAttrs);
+        leafCert.setIssuer(rootAttrs);
+        leafCert.setExtensions([
+          {name: 'subjectAltName', altNames: [
+            {type: 2, value: 'leaf.example.com'}
+          ]}
+        ]);
+        leafCert.version = 0;
+        leafCert.sign(keys.privateKey, MD.sha256.create());
+
+        var caStore = PKI.createCaStore([rootCert]);
+        ASSERT.throws(
+          function() {
+            PKI.verifyCertificateChain(caStore, [leafCert]);
+          },
+          function(err) {
+            return err.message ===
+              'Certificate has extensions but version is not 3.' &&
+              err.error === PKI.certificateError.bad_certificate;
+          }
+        );
+      });
+
     it('should ignore deprecated basicConstraints OIDs in chain verification', function() {
       // see GHSA-5x38-2vff-x55p and PoC in /tests/pocs/
       function checkError(regex) {
